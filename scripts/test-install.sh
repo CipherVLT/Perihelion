@@ -505,6 +505,11 @@ PY
         # The input the bar's cava.conf asks for must be one Fedora's cava has
         cava_pulse_ok() { ! timeout 5 cava -p /home/tester/.config/perihelionbar/cava.conf 2>&1 </dev/null | head -c 2000 | grep -q "built without 'pulse'"; }
         check cava_pulse_ok
+        # The bar's cava.conf comes from the pinned shell: it sleeps in
+        # silence at 30 frames a second, and no copy is kept here.
+        check test ! -e "${repo_dir}/system_files/mango/usr/share/perihelion/perihelionbar/cava.conf"
+        check grep -qx 'sleep_timer = 1' /home/tester/.config/perihelionbar/cava.conf
+        check grep -qx 'framerate = 30' /home/tester/.config/perihelionbar/cava.conf
         check grep -rqx 'source_optional=~/.config/mango/glass.conf' /home/tester/.config/mango/
         check test -f /usr/share/doc/perihelion/perihelionbar.md
         check rpm -q cava
@@ -573,6 +578,24 @@ PY
         check test "$(stat -c %a /usr/bin/perihelion-wallpaper)" = 755
         check bash -n /usr/bin/perihelion-wallpaper
         check grep -q 'theme.log' /usr/bin/perihelion-wallpaper
+        check test ! -e "${repo_dir}/system_files/mango/usr/bin/perihelion-screenshot"
+        check test "$(stat -c %a /usr/bin/perihelion-screenshot)" = 755
+        check bash -n /usr/bin/perihelion-screenshot
+        # One at a time: with a screenshot already holding the lock, a
+        # second press exits without taking one (a stand-in grim records it).
+        screenshot_once_ok() {
+            local d
+            d=$(mktemp -d)
+            mkdir "${d}/bin"
+            printf '#!/bin/sh\ntouch "%s/grim-ran"\n' "${d}" > "${d}/bin/grim"
+            chmod 755 "${d}/bin/grim"
+            ( flock -x 9; sleep 3 ) 9>"${d}/perihelion-screenshot.lock" &
+            sleep 0.5
+            env -i HOME="${d}" XDG_RUNTIME_DIR="${d}" PATH="${d}/bin:/usr/bin:/bin" perihelion-screenshot full || return 1
+            wait
+            [[ ! -e ${d}/grim-ran ]] || { echo "      a second screenshot ran"; return 1; }
+        }
+        check screenshot_once_ok
         check test ! -e /usr/bin/nwg-drawer
         check test -f /home/tester/.config/quickshell/appdrawer/shell.qml
         check test -f /home/tester/.config/quickshell/appdrawer/SmoothWheel.qml

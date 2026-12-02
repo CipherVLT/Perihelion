@@ -85,6 +85,9 @@ seed_user_file() {
 #   icon-scan.sh (755), in /usr/share/perihelion/quickshell/appdrawer
 #   perihelion-wallpaper: Perihelion's one wallpaper owner (swaybg), which
 #   recolors the desktop through perihelion-theme and logs to theme.log
+#   perihelion-screenshot: one at a time, the selection times out
+#   the bar's cava.conf (PulseAudio input, sleeps in silence), seeded per
+#   user by flavor-mango.sh
 install_shell_files() {
     local src=$1 root=${2%/}
     local drawer="${root}/usr/share/perihelion/quickshell/appdrawer"
@@ -93,6 +96,8 @@ install_shell_files() {
     install -m755 "${src}"/quickshell/appdrawer/*.sh "${drawer}/"
     [[ -x "${drawer}/icon-scan.sh" ]] || die "app drawer: no icon-scan.sh in perihelion-shell"
     install -Dm755 "${src}/desktop/bin/perihelion-wallpaper" "${root}/usr/bin/perihelion-wallpaper"
+    install -Dm755 "${src}/desktop/bin/perihelion-screenshot" "${root}/usr/bin/perihelion-screenshot"
+    install -Dm644 "${src}/desktop/config/perihelionbar/cava.conf" "${root}/usr/share/perihelion/perihelionbar/cava.conf"
 }
 
 # seed_drawer DIR
