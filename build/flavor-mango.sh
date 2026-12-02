@@ -10,7 +10,7 @@ command -v mango >/dev/null || die "mango binary missing"
 
 apply_system_files mango
 rm -f /.gitkeep
-chmod 0755 /usr/bin/perihelion-wallpaper /usr/bin/perihelion-screenshot /usr/bin/perihelion-blur /usr/bin/perihelion-weather /usr/local/bin/cmatrix
+chmod 0755 /usr/bin/perihelion-blur /usr/bin/perihelion-weather /usr/local/bin/cmatrix
 
 # Perihelion Bar, Shell and Settings, built from source (our perihelionbar fork).
 bash "${PERIHELION_SRC}/build/install-perihelionbar.sh"
@@ -31,12 +31,12 @@ while read -r prog; do
     command -v "${prog}" >/dev/null 2>&1 || [[ -x "${prog}" ]] || die "Mango config launches ${prog}, which is not installed"
 done < <(sed -n -E 's/^(bind[a-z]*|mousebind|axisbind|gesturebind)=[^,]*,[^,]*,spawn,([^ ,]+).*/\2/p; s/^exec_once=([^ ]+).*/\1/p' "${cfg}" "${share}"/mango/cfg/*.conf | sort -u)
 
-# Each user gets their own editable copies (existing files are kept).
-seed_user_file "${cfg}" .config/mango/config.conf
-# The parts config.conf pulls in (Perihelion Settings' Mango pages edit them).
-for part in "${share}"/mango/cfg/*.conf; do
-    seed_user_file "${part}" ".config/mango/cfg/$(basename "${part}")"
-done
+# ~/.config/mango is not seeded here, neither in /etc/skel nor for the
+# account Anaconda made: perihelion-session copies /usr/share/perihelion/mango
+# in at the first login, on the user's own hardware, and picks the corner
+# radius there (12, or 0 with NVIDIA's proprietary driver, which the
+# installer environment doesn't load). A copy made here would fix the
+# radius for good, since the session never touches an existing config.
 # perihelionbar draws text with one TTF file; point it at the installed
 # JetBrainsMono Nerd Font (perihelionbar's own default is Arch's path).
 # Regular weight by file name (fontconfig style matching picked ExtraBold).
@@ -59,11 +59,9 @@ seed_user_file "${share}/perihelionbar/matugen.json" .config/perihelionbar/matug
 # Fedora's cava has no PipeWire input; this one reads PulseAudio instead.
 seed_user_file "${share}/perihelionbar/cava.conf" .config/perihelionbar/cava.conf
 seed_user_file "${share}/perihelionbar/widgets-disabled" .config/perihelionbar/widgets-disabled
-# The app drawer (Quickshell, Super+A): its QML, empty favourites, and the
-# folders its wallpaper tab lists (~/Pictures/Wallpapers).
-for qml in /usr/share/perihelion/quickshell/appdrawer/*.qml; do
-    seed_user_file "${qml}" ".config/quickshell/appdrawer/$(basename "${qml}")"
-done
+# The app drawer (Quickshell, Super+A): its QML and icon-scan.sh, empty
+# favourites, and the folders its wallpaper tab lists (~/Pictures/Wallpapers).
+seed_drawer /usr/share/perihelion/quickshell/appdrawer
 printf '{ "ids": [] }\n' > /usr/share/perihelion/quickshell/appdrawer/favourites.json
 seed_user_file /usr/share/perihelion/quickshell/appdrawer/favourites.json .config/quickshell/appdrawer/favourites.json
 seed_user_file "${share}/perihelionbar/wallpaper-dirs" .config/perihelionbar/wallpaper-dirs

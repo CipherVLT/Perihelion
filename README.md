@@ -103,7 +103,10 @@ window rule (examples in Mango's config).
 
 ## Mango: first login
 
-Pick **Mango** on the login screen. Super is the Windows key.
+Pick **Perihelion (MangoWM)** on the login screen (it is preselected). The first
+login copies Perihelion's Mango config into `~/.config/mango`, with rounded window
+corners, or square ones under NVIDIA's proprietary driver. The stock **Mango**
+session doesn't, so it starts without the bar and dock. Super is the Windows key.
 
 | Keys | Does |
 |---|---|

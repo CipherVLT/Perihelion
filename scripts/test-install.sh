@@ -82,6 +82,33 @@ echo "::endgroup::"
 echo "::group::Checks"
 fail=0
 check() { if "$@"; then echo "  ok    $*"; else echo "  FAIL  $*"; fail=1; fi; }
+# Mango: the build seeds no ~/.config/mango, in /etc/skel or for the tester;
+# perihelion-session writes it at the first login. Give the tester that
+# first login now, through the session itself (a stand-in mango: the real
+# one needs a display), so every check of ~/.config/mango below sees what
+# a new user gets. The radius comes from the session's real NVIDIA check
+# (/proc/driver/nvidia/version): a container has no proprietary driver, so
+# 12 is expected here; the NVIDIA branch is checked with a stand-in driver
+# file for the newcomer further down.
+if [[ "${flavor}" == mango ]]; then
+    check test ! -e /etc/skel/.config/mango
+    check test ! -e /home/tester/.config/mango
+    expected_radius=12
+    [[ -r /proc/driver/nvidia/version ]] && expected_radius=0
+    mkdir -p /tmp/stub-mango
+    # shellcheck disable=SC2016  # expands when the stub runs
+    printf '#!/bin/sh\necho "$*" >> "$HOME/mango-ran"\n' > /tmp/stub-mango/mango
+    chmod 755 /tmp/stub-mango/mango
+    # session_login USER [VAR=VALUE...]: one login through perihelion-session
+    session_login() {
+        local u=$1
+        shift
+        runuser -u "${u}" -- env -i HOME="/home/${u}" USER="${u}" PATH=/tmp/stub-mango:/usr/bin:/bin "$@" perihelion-session
+    }
+    check session_login tester
+    check test -s /home/tester/mango-ran
+    rm -f /home/tester/mango-ran
+fi
 check test -x /usr/libexec/strata/strata
 check grep -q 'inode/directory=io.github.lgse.Strata.desktop' /etc/xdg/mimeapps.list
 # Strata's "Extract here" / "Extract to…" for .tar.xz, .tar.bz2 and .tar.zst:
@@ -365,20 +392,19 @@ PY
         check grep -qx 'Session=/usr/share/wayland-sessions/perihelion.desktop' /var/lib/sddm/state.conf
         sddm_owns_state() { [ "$(stat -c %U /var/lib/sddm/state.conf)" = sddm ]; }
         check sddm_owns_state
-        # A user created after the install, first login through the session
-        # (a stand-in mango: the real one needs a display). /etc/skel gives a
-        # new account the config; with it gone, the session writes it.
+        # A user created after the install, on a machine with NVIDIA's
+        # proprietary driver (a stand-in driver file): /etc/skel gives the
+        # account no Mango config, the first login through the session
+        # writes it, and with that driver the corners stay square, so the
+        # copy is the shipped defaults byte for byte.
         useradd -m newcomer
-        skel_has_defaults() { local f; for f in /usr/share/perihelion/mango/config.conf /usr/share/perihelion/mango/cfg/*.conf; do cmp -s "${f}" "/home/newcomer/.config/mango/${f#/usr/share/perihelion/mango/}" || { echo "      differs: ${f}"; return 1; }; done; }
-        check skel_has_defaults
-        mkdir -p /tmp/stub-mango
-        # shellcheck disable=SC2016  # expands when the stub runs
-        printf '#!/bin/sh\necho "$*" >> "$HOME/mango-ran"\n' > /tmp/stub-mango/mango
-        chmod 755 /tmp/stub-mango/mango
-        rm -rf /home/newcomer/.config/mango
-        first_login() { runuser -u newcomer -- env -i HOME=/home/newcomer USER=newcomer PATH=/tmp/stub-mango:/usr/bin:/bin perihelion-session; }
+        check test ! -e /home/newcomer/.config/mango
+        printf 'NVRM version: stand-in\n' > /tmp/stub-nvidia-version
+        chmod 644 /tmp/stub-nvidia-version
+        first_login() { session_login newcomer NVIDIA_DRIVER_FILE=/tmp/stub-nvidia-version; }
         check first_login
         check test -s /home/newcomer/mango-ran
+        check grep -qx 'border_radius=0' /home/newcomer/.config/mango/cfg/appearance.conf
         check diff -r /usr/share/perihelion/mango /home/newcomer/.config/mango
         check mango -p -c /home/newcomer/.config/mango/config.conf
         mango_hash() { find /home/newcomer/.config/mango -type f -print0 | sort -z | xargs -0 sha256sum; }
@@ -430,7 +456,13 @@ PY
         check grep -q -- '--window-bg-color: rgba(' /tmp/ttest/.config/gtk-4.0/perihelion-glass.css
         check grep -q 'window.background' /tmp/ttest/.config/gtk-3.0/perihelion-glass.css
         check grep -qx '@import url("perihelion-glass.css");' /tmp/ttest/.config/gtk-4.0/gtk.css
-        check grep -rqx 'border_radius=12' /home/tester/.config/mango/
+        # Corners: the image ships 0 (the NVIDIA-safe value); the tester's
+        # first login above wrote the radius for this machine, and that is
+        # the only line of their copy that differs from the shipped one.
+        check grep -qx 'border_radius=0' /usr/share/perihelion/mango/cfg/appearance.conf
+        check grep -qx "border_radius=${expected_radius}" /home/tester/.config/mango/cfg/appearance.conf
+        only_radius_differs() { sed "s/^border_radius=0\$/border_radius=${expected_radius}/" /usr/share/perihelion/mango/cfg/appearance.conf | cmp -s - /home/tester/.config/mango/cfg/appearance.conf; }
+        check only_radius_differs
         check grep -rqx 'blur_params_num_passes=4' /home/tester/.config/mango/
         check grep -rqx 'blur_params_contrast=1.15' /home/tester/.config/mango/
         check grep -q 'perihelion-theme --force --glass' /usr/bin/perihelion-glass
@@ -473,6 +505,11 @@ PY
         # The input the bar's cava.conf asks for must be one Fedora's cava has
         cava_pulse_ok() { ! timeout 5 cava -p /home/tester/.config/perihelionbar/cava.conf 2>&1 </dev/null | head -c 2000 | grep -q "built without 'pulse'"; }
         check cava_pulse_ok
+        # The bar's cava.conf comes from the pinned shell: it sleeps in
+        # silence at 30 frames a second, and no copy is kept here.
+        check test ! -e "${repo_dir}/system_files/mango/usr/share/perihelion/perihelionbar/cava.conf"
+        check grep -qx 'sleep_timer = 1' /home/tester/.config/perihelionbar/cava.conf
+        check grep -qx 'framerate = 30' /home/tester/.config/perihelionbar/cava.conf
         check grep -rqx 'source_optional=~/.config/mango/glass.conf' /home/tester/.config/mango/
         check test -f /usr/share/doc/perihelion/perihelionbar.md
         check rpm -q cava
@@ -534,12 +571,58 @@ PY
         check rpm -q quickshell
         check grep -q 'quickshell' /usr/bin/appdrawer
         check test -x /usr/bin/perihelionbar-wallpaper
+        # Desktop scripts come from the pinned shell (lib.sh's
+        # install_shell_files), not from a copy in this repository; byte
+        # equality with the pinned files: scripts/check-shell-files.sh.
+        check test ! -e "${repo_dir}/system_files/mango/usr/bin/perihelion-wallpaper"
+        check test "$(stat -c %a /usr/bin/perihelion-wallpaper)" = 755
+        check bash -n /usr/bin/perihelion-wallpaper
+        check grep -q 'theme.log' /usr/bin/perihelion-wallpaper
+        check test ! -e "${repo_dir}/system_files/mango/usr/bin/perihelion-screenshot"
+        check test "$(stat -c %a /usr/bin/perihelion-screenshot)" = 755
+        check bash -n /usr/bin/perihelion-screenshot
+        # One at a time: with a screenshot already holding the lock, a
+        # second press exits without taking one (a stand-in grim records it).
+        screenshot_once_ok() {
+            local d
+            d=$(mktemp -d)
+            mkdir "${d}/bin"
+            printf '#!/bin/sh\ntouch "%s/grim-ran"\n' "${d}" > "${d}/bin/grim"
+            chmod 755 "${d}/bin/grim"
+            ( flock -x 9; sleep 3 ) 9>"${d}/perihelion-screenshot.lock" &
+            sleep 0.5
+            env -i HOME="${d}" XDG_RUNTIME_DIR="${d}" PATH="${d}/bin:/usr/bin:/bin" perihelion-screenshot full || return 1
+            wait
+            [[ ! -e ${d}/grim-ran ]] || { echo "      a second screenshot ran"; return 1; }
+        }
+        check screenshot_once_ok
         check test ! -e /usr/bin/nwg-drawer
         check test -f /home/tester/.config/quickshell/appdrawer/shell.qml
         check test -f /home/tester/.config/quickshell/appdrawer/SmoothWheel.qml
         check grep -q 'perihelion-dock-pin' /home/tester/.config/quickshell/appdrawer/Drawer.qml
         check test -f /home/tester/.config/quickshell/appdrawer/favourites.json
-        check grep -q 'appdrawer start' /usr/bin/perihelion-session-start
+        # The icon scan Icons.qml runs from its own folder: shipped, seeded
+        # into skel and the tester's home, executable everywhere.
+        icon_scan_ok() {
+            local f
+            for f in /usr/share/perihelion/quickshell/appdrawer/icon-scan.sh \
+                /etc/skel/.config/quickshell/appdrawer/icon-scan.sh \
+                /home/tester/.config/quickshell/appdrawer/icon-scan.sh; do
+                [[ -f ${f} && $(stat -c %a "${f}") == 755 ]] || { echo "      not mode 755: ${f}"; return 1; }
+            done
+            [[ $(stat -c %U /home/tester/.config/quickshell/appdrawer/icon-scan.sh) == tester ]]
+        }
+        check icon_scan_ok
+        check sh -n /home/tester/.config/quickshell/appdrawer/icon-scan.sh
+        # The drawer starts on demand, not at login: perihelion-session-start
+        # only notes that appdrawer is there, the first Super+A runs
+        # appdrawer, whose cold path starts the Quickshell daemon, and the
+        # daemon quits after a while closed.
+        drawer_not_at_login() { ! grep -qE '^[[:space:]]*piece appdrawer|appdrawer start' /usr/bin/perihelion-session-start; }
+        check drawer_not_at_login
+        check grep -q 'on demand: appdrawer' /usr/bin/perihelion-session-start
+        check grep -qx 'launch_daemon' /usr/bin/appdrawer
+        check grep -q 'PERIHELION_DRAWER_IDLE_SEC' /home/tester/.config/quickshell/appdrawer/shell.qml
         check grep -rqx 'bind=SUPER,a,spawn,appdrawer' /home/tester/.config/mango/
         check grep -qx '\~/Pictures/Wallpapers' /home/tester/.config/perihelionbar/wallpaper-dirs
         check grep -qx 'include /etc/xdg/kitty/kitty.conf' /home/tester/.config/kitty/kitty.conf
