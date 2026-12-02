@@ -83,6 +83,8 @@ seed_user_file() {
 # scripts/check-shell-files.sh.
 #   the app drawer: its QML (644) and the scripts it runs, such as
 #   icon-scan.sh (755), in /usr/share/perihelion/quickshell/appdrawer
+#   perihelion-wallpaper: Perihelion's one wallpaper owner (swaybg), which
+#   recolors the desktop through perihelion-theme and logs to theme.log
 install_shell_files() {
     local src=$1 root=${2%/}
     local drawer="${root}/usr/share/perihelion/quickshell/appdrawer"
@@ -90,6 +92,7 @@ install_shell_files() {
     install -m644 "${src}"/quickshell/appdrawer/*.qml "${drawer}/"
     install -m755 "${src}"/quickshell/appdrawer/*.sh "${drawer}/"
     [[ -x "${drawer}/icon-scan.sh" ]] || die "app drawer: no icon-scan.sh in perihelion-shell"
+    install -Dm755 "${src}/desktop/bin/perihelion-wallpaper" "${root}/usr/bin/perihelion-wallpaper"
 }
 
 # seed_drawer DIR

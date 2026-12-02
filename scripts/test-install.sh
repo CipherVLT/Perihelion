@@ -566,6 +566,13 @@ PY
         check rpm -q quickshell
         check grep -q 'quickshell' /usr/bin/appdrawer
         check test -x /usr/bin/perihelionbar-wallpaper
+        # Desktop scripts come from the pinned shell (lib.sh's
+        # install_shell_files), not from a copy in this repository; byte
+        # equality with the pinned files: scripts/check-shell-files.sh.
+        check test ! -e "${repo_dir}/system_files/mango/usr/bin/perihelion-wallpaper"
+        check test "$(stat -c %a /usr/bin/perihelion-wallpaper)" = 755
+        check bash -n /usr/bin/perihelion-wallpaper
+        check grep -q 'theme.log' /usr/bin/perihelion-wallpaper
         check test ! -e /usr/bin/nwg-drawer
         check test -f /home/tester/.config/quickshell/appdrawer/shell.qml
         check test -f /home/tester/.config/quickshell/appdrawer/SmoothWheel.qml

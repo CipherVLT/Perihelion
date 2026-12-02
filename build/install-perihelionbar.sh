@@ -116,7 +116,8 @@ install -Dm755 "${src}/perihelion-dock-pin" /usr/bin/perihelion-dock-pin  # the 
 # quits after 10 minutes closed); Quickshell reads configs only from
 # ~/.config/quickshell/<name>, so the QML is kept here and seeded per user.
 install -Dm755 "${src}/appdrawer" /usr/bin/appdrawer
-# Its QML and the scripts it runs next to it (icon-scan.sh): lib.sh.
+# Its QML and the scripts it runs next to it (icon-scan.sh), and the
+# desktop scripts the image used to keep copies of: lib.sh.
 install_shell_files "${src}" /
 # Its wallpaper engine (list, Bing, Wallhaven); applying is handed on to
 # perihelion-wallpaper, Perihelion's one wallpaper owner.
