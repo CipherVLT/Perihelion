@@ -571,6 +571,19 @@ PY
         check test -f /home/tester/.config/quickshell/appdrawer/SmoothWheel.qml
         check grep -q 'perihelion-dock-pin' /home/tester/.config/quickshell/appdrawer/Drawer.qml
         check test -f /home/tester/.config/quickshell/appdrawer/favourites.json
+        # The icon scan Icons.qml runs from its own folder: shipped, seeded
+        # into skel and the tester's home, executable everywhere.
+        icon_scan_ok() {
+            local f
+            for f in /usr/share/perihelion/quickshell/appdrawer/icon-scan.sh \
+                /etc/skel/.config/quickshell/appdrawer/icon-scan.sh \
+                /home/tester/.config/quickshell/appdrawer/icon-scan.sh; do
+                [[ -f ${f} && $(stat -c %a "${f}") == 755 ]] || { echo "      not mode 755: ${f}"; return 1; }
+            done
+            [[ $(stat -c %U /home/tester/.config/quickshell/appdrawer/icon-scan.sh) == tester ]]
+        }
+        check icon_scan_ok
+        check sh -n /home/tester/.config/quickshell/appdrawer/icon-scan.sh
         check grep -q 'appdrawer start' /usr/bin/perihelion-session-start
         check grep -rqx 'bind=SUPER,a,spawn,appdrawer' /home/tester/.config/mango/
         check grep -qx '\~/Pictures/Wallpapers' /home/tester/.config/perihelionbar/wallpaper-dirs

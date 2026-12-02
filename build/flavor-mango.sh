@@ -59,11 +59,9 @@ seed_user_file "${share}/perihelionbar/matugen.json" .config/perihelionbar/matug
 # Fedora's cava has no PipeWire input; this one reads PulseAudio instead.
 seed_user_file "${share}/perihelionbar/cava.conf" .config/perihelionbar/cava.conf
 seed_user_file "${share}/perihelionbar/widgets-disabled" .config/perihelionbar/widgets-disabled
-# The app drawer (Quickshell, Super+A): its QML, empty favourites, and the
-# folders its wallpaper tab lists (~/Pictures/Wallpapers).
-for qml in /usr/share/perihelion/quickshell/appdrawer/*.qml; do
-    seed_user_file "${qml}" ".config/quickshell/appdrawer/$(basename "${qml}")"
-done
+# The app drawer (Quickshell, Super+A): its QML and icon-scan.sh, empty
+# favourites, and the folders its wallpaper tab lists (~/Pictures/Wallpapers).
+seed_drawer /usr/share/perihelion/quickshell/appdrawer
 printf '{ "ids": [] }\n' > /usr/share/perihelion/quickshell/appdrawer/favourites.json
 seed_user_file /usr/share/perihelion/quickshell/appdrawer/favourites.json .config/quickshell/appdrawer/favourites.json
 seed_user_file "${share}/perihelionbar/wallpaper-dirs" .config/perihelionbar/wallpaper-dirs

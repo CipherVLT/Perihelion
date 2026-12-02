@@ -49,13 +49,15 @@ regular_users() {
     awk -F: '$3 >= 1000 && $3 < 60000 && $6 ~ "^/home/" && $7 !~ /(nologin|false)$/ { print $1 }' /etc/passwd
 }
 
-# seed_user_file SOURCE RELATIVE_PATH
+# seed_user_file SOURCE RELATIVE_PATH [MODE]
 # Anaconda creates the user before %post runs, so files added to /etc/skel
 # here never reach that account. Install into /etc/skel (future accounts)
 # and into each existing account, without replacing a file that exists.
+# MODE defaults to 644. PERIHELION_SKEL replaces /etc/skel for
+# scripts/check-shell-files.sh, which also lists no users.
 seed_user_file() {
-    local src=$1 rel=$2 user home group
-    install -Dm644 "${src}" "/etc/skel/${rel}"
+    local src=$1 rel=$2 mode=${3:-644} user home group
+    install -Dm"${mode}" "${src}" "${PERIHELION_SKEL:-/etc/skel}/${rel}"
     while read -r user; do
         [[ -n "${user}" ]] || continue
         home=$(getent passwd "${user}" | cut -d: -f6)
@@ -70,8 +72,38 @@ seed_user_file() {
             chown "${user}:${group}" "${home}/${d}"
             d=$(dirname "${d}")
         done
-        install -m644 -o "${user}" -g "${group}" "${src}" "${home}/${rel}"
+        install -m"${mode}" -o "${user}" -g "${group}" "${src}" "${home}/${rel}"
     done < <(regular_users)
+}
+
+# install_shell_files SRC ROOT
+# Files the Mango flavor takes straight from the pinned perihelion-shell
+# checkout SRC, so the image keeps no second copy to fall behind. ROOT is /
+# in the image (install-perihelionbar.sh) and a temp dir in
+# scripts/check-shell-files.sh.
+#   the app drawer: its QML (644) and the scripts it runs, such as
+#   icon-scan.sh (755), in /usr/share/perihelion/quickshell/appdrawer
+install_shell_files() {
+    local src=$1 root=${2%/}
+    local drawer="${root}/usr/share/perihelion/quickshell/appdrawer"
+    install -d "${drawer}"
+    install -m644 "${src}"/quickshell/appdrawer/*.qml "${drawer}/"
+    install -m755 "${src}"/quickshell/appdrawer/*.sh "${drawer}/"
+    [[ -x "${drawer}/icon-scan.sh" ]] || die "app drawer: no icon-scan.sh in perihelion-shell"
+}
+
+# seed_drawer DIR
+# The app drawer's files from DIR (where install_shell_files put them) into
+# ~/.config/quickshell/appdrawer, the only place Quickshell reads a config
+# from; its scripts keep their executable bit.
+seed_drawer() {
+    local dir=$1 f
+    for f in "${dir}"/*.qml; do
+        seed_user_file "${f}" ".config/quickshell/appdrawer/${f##*/}"
+    done
+    for f in "${dir}"/*.sh; do
+        seed_user_file "${f}" ".config/quickshell/appdrawer/${f##*/}" 755
+    done
 }
 
 # Retry a command a few times (mirrors and ziglang.org time out now and then).
