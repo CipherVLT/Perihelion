@@ -6,16 +6,18 @@
 log() { printf '[perihelion] %s\n' "$*"; }
 die() { printf '[perihelion] ERROR: %s\n' "$*" >&2; exit 1; }
 
-# Copy a flavor's system_files tree onto /.
+# apply_system_files FLAVOR [ROOT]
+# Copy a flavor's system_files tree onto / (or ROOT: a temp dir in
+# scripts/check-shell-files.sh).
 # Never `cp -a`: it also copies SELinux labels (security.selinux xattrs),
 # which stamps the installer's temporary-file label onto /etc, /usr/bin and
 # friends; with SELinux enforcing, journald, logind and the login screen
 # then fail at boot. Copy content and modes only, then let the policy label
 # everything (relabel_system at the end of %post).
 apply_system_files() {
-    local tree="${PERIHELION_SRC}/system_files/$1"
+    local tree="${PERIHELION_SRC}/system_files/$1" root=${2:-/}
     [[ -d "${tree}" ]] || die "missing system_files/$1"
-    cp -R --preserve=mode,timestamps --no-preserve=ownership,context,xattr "${tree}/." /
+    cp -R --preserve=mode,timestamps --no-preserve=ownership,context,xattr "${tree}/." "${root%/}/"
 }
 
 # Give everything Perihelion wrote its correct SELinux label. Runs last in
