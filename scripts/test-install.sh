@@ -584,7 +584,15 @@ PY
         }
         check icon_scan_ok
         check sh -n /home/tester/.config/quickshell/appdrawer/icon-scan.sh
-        check grep -q 'appdrawer start' /usr/bin/perihelion-session-start
+        # The drawer starts on demand, not at login: perihelion-session-start
+        # only notes that appdrawer is there, the first Super+A runs
+        # appdrawer, whose cold path starts the Quickshell daemon, and the
+        # daemon quits after a while closed.
+        drawer_not_at_login() { ! grep -qE '^[[:space:]]*piece appdrawer|appdrawer start' /usr/bin/perihelion-session-start; }
+        check drawer_not_at_login
+        check grep -q 'on demand: appdrawer' /usr/bin/perihelion-session-start
+        check grep -qx 'launch_daemon' /usr/bin/appdrawer
+        check grep -q 'PERIHELION_DRAWER_IDLE_SEC' /home/tester/.config/quickshell/appdrawer/shell.qml
         check grep -rqx 'bind=SUPER,a,spawn,appdrawer' /home/tester/.config/mango/
         check grep -qx '\~/Pictures/Wallpapers' /home/tester/.config/perihelionbar/wallpaper-dirs
         check grep -qx 'include /etc/xdg/kitty/kitty.conf' /home/tester/.config/kitty/kitty.conf

@@ -112,7 +112,8 @@ install -Dm755 "${src}/perihelion-trash" /usr/bin/perihelion-trash  # the dock's
 install -Dm755 "${src}/perihelion-dock-pin" /usr/bin/perihelion-dock-pin  # the app drawer's "Pin to dock"
 # The app drawer (Quickshell): apps, wallpapers with previews (local, Bing,
 # Wallhaven), Bluetooth and the power menu. `appdrawer` toggles it over IPC
-# (the daemon starts at login); Quickshell reads configs only from
+# and starts the daemon first when it isn't running (the first Super+A; it
+# quits after 10 minutes closed); Quickshell reads configs only from
 # ~/.config/quickshell/<name>, so the QML is kept here and seeded per user.
 install -Dm755 "${src}/appdrawer" /usr/bin/appdrawer
 # Its QML and the scripts it runs next to it (icon-scan.sh): lib.sh.

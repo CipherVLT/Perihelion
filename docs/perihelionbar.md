@@ -203,8 +203,10 @@ listed, but it doesn't copy anything, so it starts with Mango's own config: no b
 `~/.config/mango/cfg/autostart.conf` holds one line, `exec_once=perihelion-session-start`.
 It starts each piece once and skips what is already running: the dbus activation
 environment, mako, the polkit agent, the wallpaper, the bar and dock, Perihelion Shell,
-the app drawer, swayidle and the night light. Run it again to bring back anything that
-stopped. What it did: `~/.config/perihelionbar-config/logs/perihelion-session-start/trace.log`.
+swayidle and the night light. Run it again to bring back anything that stopped.
+The app drawer isn't started at login: the first Super+A starts it, and it quits after
+10 minutes closed so it holds no memory while unused (the environment variable
+`PERIHELION_DRAWER_IDLE_SEC` sets the seconds; `0` keeps it running). What it did: `~/.config/perihelionbar-config/logs/perihelion-session-start/trace.log`.
 The same files ship on Arch through the shell's `install.sh`.
 
 ## The dock
