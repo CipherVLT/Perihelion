@@ -2,7 +2,7 @@
 # Build and install Perihelion Shell, the bar and desktop of the Mango flavor.
 #
 # Perihelion Shell (https://github.com/CipherVLT/perihelion-shell): Perihelion
-# Bar, a native Zig/Wayland bar for MangoWM and Hyprland (credits: NOTICE). Installed: Perihelion Bar
+# Bar, a native Zig/Wayland bar (credits: NOTICE). Installed: Perihelion Bar
 # (/usr/bin/perihelion-bar, also the dock), Perihelion Shell
 # (/usr/bin/perihelion-shell: desktop widgets and window overview), the lock
 # screen (/usr/bin/perihelion-lockscreen, started by /usr/bin/perihelion-lock,

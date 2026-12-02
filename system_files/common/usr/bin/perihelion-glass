@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # Glass mode (Super+G): windows turn see-through, with the wallpaper blurred
 # behind them. Press again to turn it off.
-#   Niri:     every open window at once.
-#   Mango:    frosted GTK windows (perihelion-theme's window glass): only
-#             the backgrounds turn see-through, text stays sharp; open
-#             apps restyle after a moment. Same as Settings > Window glass.
-#   Hyprland: Super+G is handled in ~/.config/hypr/hyprland.lua instead and
-#             toggles just the focused window.
+# On Mango: frosted GTK windows (perihelion-theme's window glass): only the
+# backgrounds turn see-through, text stays sharp; open apps restyle after a
+# moment. Same as Settings > Window glass.
 # kitty (it draws its own glass background) and Steam games are left solid.
 # Apps that are always glass: window rules in the compositor's config.
 set -euo pipefail
@@ -19,25 +16,7 @@ notify() {
     fi
 }
 
-if [[ -n "${NIRI_SOCKET:-}" ]]; then
-    file="${config}/niri/glass.kdl"
-    mkdir -p "${file%/*}"
-    if [[ -f "${file}" ]] && grep -q '^ *opacity' "${file}"; then
-        : > "${file}"
-        notify "Glass mode off"
-    else
-        cat > "${file}" <<'EOF'
-// Written by perihelion-glass (Super+G); niri reloads it at once.
-window-rule {
-    exclude app-id="^kitty$"
-    exclude app-id=r#"^steam_app_"#
-    exclude app-id="^gamescope$"
-    opacity 0.85
-}
-EOF
-        notify "Glass mode on"
-    fi
-elif [[ -n "${MANGO_INSTANCE_SIGNATURE:-}" ]] || pgrep -x mango >/dev/null; then
+if [[ -n "${MANGO_INSTANCE_SIGNATURE:-}" ]] || pgrep -x mango >/dev/null; then
     # Window glass: perihelion-theme writes frosted GTK styles (only the
     # backgrounds go see-through; text stays sharp) and asks open GTK apps
     # to restyle. The setting lives in ~/.config/perihelionbar/theme (glass=),
@@ -62,10 +41,7 @@ elif [[ -n "${MANGO_INSTANCE_SIGNATURE:-}" ]] || pgrep -x mango >/dev/null; then
     else
         notify "Window glass off" "Solid app windows."
     fi
-elif [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-    echo "On Hyprland, Super+G is set in ~/.config/hypr/hyprland.lua." >&2
-    exit 1
 else
-    echo "perihelion-glass: no Niri or Mango session found" >&2
+    echo "perihelion-glass: no Mango session found" >&2
     exit 1
 fi

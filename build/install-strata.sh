@@ -77,24 +77,18 @@ sed 's|@STRATA_EXECUTABLE@|/usr/bin/strata|' \
 chmod 644 /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.strata.service
 grep -qx 'Exec=/usr/bin/strata --portal' \
     /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.strata.service
-# Prefer Strata for Open/Save in every compositor session the system ships
-# (hyprland-, niri- or mango-portals.conf), keeping each one's other portal
-# choices. /etc/xdg overrides the copy in /usr/share; a user's own
-# ~/.config/xdg-desktop-portal file still wins.
+# Prefer Strata for Open/Save in Mango's session (mango-portals.conf),
+# keeping its other portal choices. /etc/xdg overrides the copy in
+# /usr/share; a user's own ~/.config/xdg-desktop-portal file still wins.
 install -d /etc/xdg/xdg-desktop-portal
-written=0
-for portals in /usr/share/xdg-desktop-portal/{hyprland,niri,mango}-portals.conf; do
-    # Only the compositor this flavor installed has its file.
-    [[ -f "${portals}" ]] || continue
-    out="/etc/xdg/xdg-desktop-portal/$(basename "${portals}")"
-    {
-        grep -v '^org\.freedesktop\.impl\.portal\.FileChooser=' "${portals}"
-        echo "org.freedesktop.impl.portal.FileChooser=strata;gtk"
-    } > "${out}"
-    echo "--- ${out}"; cat "${out}"
-    written=$((written + 1))
-done
-(( written )) || { echo "no compositor portals.conf found; Strata is not the Open/Save dialog" >&2; exit 1; }
+portals=/usr/share/xdg-desktop-portal/mango-portals.conf
+[[ -f "${portals}" ]] || { echo "no compositor portals.conf found; Strata is not the Open/Save dialog" >&2; exit 1; }
+out="/etc/xdg/xdg-desktop-portal/$(basename "${portals}")"
+{
+    grep -v '^org\.freedesktop\.impl\.portal\.FileChooser=' "${portals}"
+    echo "org.freedesktop.impl.portal.FileChooser=strata;gtk"
+} > "${out}"
+echo "--- ${out}"; cat "${out}"
 
 desktop-file-validate /usr/share/applications/io.github.lgse.Strata.desktop
 if ldd /usr/libexec/strata/strata | grep -F 'not found'; then

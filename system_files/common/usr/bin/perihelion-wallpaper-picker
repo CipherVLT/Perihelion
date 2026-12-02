@@ -2,18 +2,11 @@
 # Wallpaper picker (Super+Shift+W).
 #   perihelion-wallpaper-picker              the preview grid (perihelion-wallpapers),
 #                                            or a fuzzel list if it can't start
-#   perihelion-wallpaper-picker --apply FILE apply FILE:
-#     Mango:          perihelion-wallpaper (swaybg), remembered across logins
-#     Hyprland, Niri: Event Horizon's wallpaper (horizon-wallpaper --set)
+#   perihelion-wallpaper-picker --apply FILE apply FILE with perihelion-wallpaper
+#                                            (swaybg), remembered across logins
 set -euo pipefail
 
 apply() {
-    if command -v horizon-wallpaper >/dev/null && pgrep -x horizon >/dev/null; then
-        # The login screen gets the picture too (Mango's perihelion-theme does
-        # this itself, with its colors).
-        perihelion-greeter-sync --image "$1" >/dev/null 2>&1 || true
-        exec horizon-wallpaper --set "$1"
-    fi
     exec perihelion-wallpaper "$1"
 }
 

@@ -45,14 +45,14 @@ lm_sensors
 nethogs
 # CPU microcode and firmware for Wi-Fi, Bluetooth and GPUs (laptops need it)
 @hardware-support
-# `dnf copr` (the Hyprland flavor keeps its COPR enabled with it)
+# `dnf copr` and the other dnf5 plugins
 dnf5-plugins
 
 # --- Network, Bluetooth, firewall --------------------------------------------
 NetworkManager
 NetworkManager-wifi
 NetworkManager-bluetooth
-# Wi-Fi from a terminal (nmtui); Event Horizon's network card opens it too
+# Wi-Fi from a terminal (nmtui)
 NetworkManager-tui
 # OpenVPN profiles (.ovpn) for Perihelion Settings > Network > Add VPN;
 # WireGuard needs nothing extra, NetworkManager has it built in
@@ -109,9 +109,8 @@ flatpak
 kitty
 firefox
 fuzzel
-# App drawer grid (perihelion-drawer, Super+A)
-# nwg-drawer itself is built by scripts/build-nwg-drawer.sh (Fedora dropped it);
-# these are the libraries it links against.
+# GTK 3 and gtk-layer-shell: first listed for nwg-drawer, kept so the installed
+# package set doesn't change (the install rehearsal checks gtk-layer-shell)
 gtk3
 gtk-layer-shell
 # Media keys (play/pause, next, previous) in every flavor

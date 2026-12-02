@@ -2,15 +2,13 @@
 """Give Strata the colors of the desktop's GTK theme.
 
 Strata ignores GTK themes by design and draws its own palette (Tokyo Night by
-default). This reads the GTK theme Event Horizon applied (gsettings, then
-~/.config/gtk-*/settings.ini), takes its @define-color values the way Event
-Horizon does, and writes them as a Strata theme file that replaces the
+default). This reads the GTK theme the desktop applied (gsettings, then
+~/.config/gtk-*/settings.ini), takes its @define-color values, and writes them as a Strata theme file that replaces the
 default "tokyo-night" entry. Strata watches its themes folder, so open
 windows recolor on their own. A theme picked in Strata's settings is left
 alone, and nothing is written when the GTK theme defines no usable colors.
 
-Runs at login (event-horizon-session) and when GTK settings change
-(perihelion-strata-theme.path).
+Runs when GTK settings change (perihelion-strata-theme.path).
 """
 
 import os

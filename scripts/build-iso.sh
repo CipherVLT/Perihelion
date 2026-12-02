@@ -38,8 +38,8 @@ while (($# > 0)); do
     esac
 done
 case "${flavor}" in
-    hyprland | niri | mango) ;;
-    *) err "--flavor must be hyprland, niri or mango"; exit 1 ;;
+    mango) ;;
+    *) err "--flavor must be mango"; exit 1 ;;
 esac
 [[ -n "${output_iso}" ]] || { usage >&2; exit 1; }
 (( download )) || [[ -n "${input_iso}" ]] || { err "give --input ISO or --download"; exit 1; }

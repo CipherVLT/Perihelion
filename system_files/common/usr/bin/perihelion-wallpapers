@@ -6,7 +6,7 @@ or select it and press Enter, to apply it; Esc closes. Random picks one of
 yours; Bing downloads today's Bing image into the folder and applies it.
 
 Applying goes through `perihelion-wallpaper-picker --apply FILE`, which uses
-swaybg on Mango and Event Horizon's wallpaper on Hyprland and Niri.
+perihelion-wallpaper (swaybg).
 
 Light on purpose: it runs only while open, renders on the CPU (no GPU
 memory), and caches thumbnails in ~/.cache/perihelion-wallpapers.

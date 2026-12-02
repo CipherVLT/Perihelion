@@ -1,23 +1,22 @@
 #!/usr/bin/env bash
 # Check that every package a flavor needs exists, before building an ISO.
 # Run on Fedora (or in a fedora:45 container). Uses the same repositories as
-# the kickstart: Fedora, updates, openh264, Terra, and the flavor's COPR.
+# the kickstart: Fedora, updates, openh264 and Terra.
 #
-# Usage: scripts/check-packages.sh <hyprland|niri|mango|all>
+# Usage: scripts/check-packages.sh <mango|all>
 #   podman run --rm -v "$PWD":/src:Z -w /src registry.fedoraproject.org/fedora:45 \
 #       scripts/check-packages.sh all
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 target=${1:-all}
-flavors=(hyprland niri mango)
+flavors=(mango)
 [[ "${target}" == all ]] || flavors=("${target}")
 
 releasever=$(rpm -E %fedora)
 repos=(
     --repofrompath "terra,https://repos.fyralabs.com/terra${releasever}"
-    --repofrompath "copr-hyprland,https://download.copr.fedorainfracloud.org/results/nett00n/hyprland/fedora-${releasever}-x86_64/"
-    --setopt=terra.gpgcheck=0 --setopt=copr-hyprland.gpgcheck=0
+    --setopt=terra.gpgcheck=0
 )
 
 status=0
@@ -35,7 +34,7 @@ for flavor in "${flavors[@]}"; do
         done < <(sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' "${repo_dir}/packages/${list}.txt")
     done
     # Versions of the packages that matter most, for the build log.
-    key_pkgs=(mangowm hyprland niri jetbrainsmono-nerd-fonts swaybg fuzzel kitty firefox gamescope git gcc cmake meson)
+    key_pkgs=(mangowm jetbrainsmono-nerd-fonts swaybg fuzzel kitty firefox gamescope git gcc cmake meson)
     for list in ${lists}; do
         while read -r pkg; do
             for key in "${key_pkgs[@]}"; do

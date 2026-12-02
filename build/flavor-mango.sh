@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mango flavor: Veyl OS keybinds, gaps and look translated to Mango, with
-# perihelionbar, swaybg and fuzzel. No Event Horizon.
+# perihelionbar, swaybg and fuzzel.
 set -euo pipefail
 # shellcheck source=build/lib.sh
 source "${PERIHELION_SRC}/build/lib.sh"

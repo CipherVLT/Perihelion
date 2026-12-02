@@ -21,7 +21,7 @@ grep -qx 'install_weak_deps=False' /etc/dnf/dnf.conf
 log "common: system files"
 apply_system_files common
 chmod 0755 /usr/bin/perihelion-os-age /usr/bin/strata /usr/bin/perihelion-doctor \
-    /usr/bin/perihelion-power-menu /usr/bin/perihelion-greeter-sync /usr/bin/perihelion-wallpaper-picker /usr/bin/perihelion-drawer /usr/bin/perihelion-keys /usr/bin/perihelion-launcher /usr/bin/perihelion-glass /usr/bin/perihelion-wallpapers /usr/libexec/perihelion-trash /usr/libexec/perihelion-strata-theme /usr/libexec/perihelion-extract
+    /usr/bin/perihelion-power-menu /usr/bin/perihelion-greeter-sync /usr/bin/perihelion-wallpaper-picker /usr/bin/perihelion-keys /usr/bin/perihelion-launcher /usr/bin/perihelion-glass /usr/bin/perihelion-wallpapers /usr/libexec/perihelion-strata-theme /usr/libexec/perihelion-extract
 
 # --- Wine -----------------------------------------------------------------------
 # Kron4ek's Wine 11.21 build, shipped compressed by scripts/fetch-wine.sh.
@@ -180,8 +180,8 @@ else
 fi
 
 # --- Look: Adwaita icons, Bibata cursor, DejaVu Sans Mono -------------------------
-# gsettings (GTK 4, portals, Event Horizon) and settings.ini (GTK 3, Event
-# Horizon's dock, Strata) both carry it; the compositors set the cursor too.
+# gsettings (GTK 4, portals) and settings.ini (GTK 3, the dock, Strata) both
+# carry it; the compositor sets the cursor too.
 log "common: icons, cursor, monospace font"
 for theme in /usr/share/icons/Adwaita /usr/share/icons/Bibata-Modern-Classic; do
     [[ -f "${theme}/index.theme" ]] || die "missing ${theme}"
@@ -202,25 +202,13 @@ seed_user_file /usr/share/perihelion/qt6ct/qt6ct.conf .config/qt6ct/qt6ct.conf
 # Terminal cava: Catppuccin gradient, PulseAudio input
 seed_user_file /usr/share/perihelion/cava/config .config/cava/config
 
-# --- App drawer (Super+A) ------------------------------------------------------------
-# Mango (Perihelion Shell) uses the Quickshell app drawer (build/install-
-# perihelionbar.sh); Hyprland and Niri keep nwg-drawer.
-if [[ "${PERIHELION_FLAVOR:?}" == mango ]]; then
-    rm -rf /usr/bin/nwg-drawer /usr/share/nwg-drawer /usr/share/licenses/nwg-drawer \
-        /usr/share/perihelion/nwg-drawer /usr/bin/perihelion-drawer
-else
-    [[ -x /usr/bin/nwg-drawer ]] || die "nwg-drawer is missing from the image (scripts/build-nwg-drawer.sh did not run)"
-    chmod 0755 /usr/bin/nwg-drawer
-    seed_user_file /usr/share/perihelion/nwg-drawer/drawer.css .config/nwg-drawer/drawer.css
-fi
-
 # --- fastfetch (Veyl OS layout) --------------------------------------------------
 chmod 0644 /etc/profile.d/perihelion-fastfetch.sh
 ff_cfg=/usr/share/perihelion/fastfetch/config.jsonc
 # Every flavor keeps Veyl OS's layout as is: the OS section is terminal
 # color 1, WM color 2, PC and after color 3, the Fedora logo colors 4 and 7.
-# On Mango, perihelion-theme writes kitty's palette from the wallpaper (like
-# Event Horizon's matugen template), so fastfetch follows it.
+# On Mango, perihelion-theme writes kitty's palette from the wallpaper, so
+# fastfetch follows it.
 [[ $(grep -c '"keyColor": "31"' "${ff_cfg}") -eq 4 ]] || die "fastfetch config lost Veyl OS's section colors"
 seed_user_file "${ff_cfg}" .config/fastfetch/config.jsonc
 

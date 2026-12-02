@@ -15,8 +15,8 @@ set -euo pipefail
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 flavor=${1:-}
 case "${flavor}" in
-    hyprland | niri | mango) ;;
-    *) echo "usage: $0 <hyprland|niri|mango>" >&2; exit 1 ;;
+    mango) ;;
+    *) echo "usage: $0 <mango>" >&2; exit 1 ;;
 esac
 [[ -f /run/.containerenv || -f /.dockerenv || "${PERIHELION_TEST_ANYWAY:-}" == 1 ]] || {
     echo "refusing to run outside a container: this installs packages and changes system files" >&2
@@ -32,12 +32,6 @@ repos=(
     --repofrompath "terra-install,https://repos.fyralabs.com/terra${releasever}"
     --setopt=terra-install.gpgcheck=0
 )
-if grep -q 'copr-nett00n-hyprland-install' "${ks}"; then
-    repos+=(
-        --repofrompath "copr-hyprland-install,https://download.copr.fedorainfracloud.org/results/nett00n/hyprland/fedora-${releasever}-x86_64/"
-        --setopt=copr-hyprland-install.gpgcheck=0
-    )
-fi
 
 # Containers have no SELinux, so label mistakes can't show up below. Guard
 # the one known way to cause them: copying files onto the system with
@@ -252,27 +246,8 @@ launcher_theme_ok() {
 check launcher_theme_ok
 case "${flavor}" in
     mango)    check grep -rqx 'bind=SUPER,d,spawn,perihelion-launcher' /home/tester/.config/mango/ ;;
-    niri)     check grep -q 'Mod+D [^{]*{ spawn "perihelion-launcher"; }' /home/tester/.config/niri/config.kdl ;;
-    hyprland) check grep -qF 'bind(key("D"), hl.dsp.exec_cmd("perihelion-launcher"), "App launcher")' /usr/share/event-horizon/skel/hypr/hyprland.lua ;;
 esac
-# Event Horizon shows desktop widgets only from a saved layout: none is
-# shipped, so a fresh Hyprland or Niri desktop has no weather or calendar.
-if [[ "${flavor}" != mango ]]; then
-    no_eh_widgets_ok() { ! find /etc/skel /home/tester /usr/share/event-horizon -name desktop_widgets_layout.txt 2>/dev/null | grep -q .; }
-    check no_eh_widgets_ok
-fi
 check rpm -q playerctl gtk-layer-shell
-# nwg-drawer is the app drawer on Hyprland and Niri (Mango: Quickshell's, below)
-if [[ "${flavor}" != mango ]]; then
-    check test -x /usr/bin/perihelion-drawer
-    check test -x /usr/bin/nwg-drawer
-    check test -d /usr/share/nwg-drawer/desktop-directories
-    drawer_links_ok() { ! ldd /usr/bin/nwg-drawer | grep -q 'not found'; }
-    check drawer_links_ok
-    check test -f /home/tester/.config/nwg-drawer/drawer.css
-    drawer_flags_ok() { local h; h=$(nwg-drawer -h 2>&1 || true); for f in -term -fm -ovl -c -is -spacing; do grep -q -- "^ *${f}\b" <<<"${h}" || { echo "nwg-drawer has no ${f}"; return 1; }; done; }
-    check drawer_flags_ok
-fi
 check rpm -q flatpak
 flathub_configured() { flatpak remotes --system --columns=name | grep -qx flathub; }
 check flathub_configured
@@ -555,7 +530,7 @@ PY
         check bash -n /usr/libexec/perihelion-system-settings
         check test -f /usr/share/icons/hicolor/scalable/apps/perihelion-trash.svg
         check test -f /usr/share/icons/hicolor/scalable/apps/perihelion-trash-full.svg
-        # The app drawer is Quickshell's on Mango (nwg-drawer stays on the others)
+        # The app drawer is Quickshell's (Perihelion no longer ships nwg-drawer)
         check rpm -q quickshell
         check grep -q 'quickshell' /usr/bin/appdrawer
         check test -x /usr/bin/perihelionbar-wallpaper
@@ -644,29 +619,6 @@ PY
         check vpn_since_ok
         check test "$(stat -c %U /home/tester/.config/mango/config.conf)" = tester
         check test -f /etc/xdg/xdg-desktop-portal/mango-portals.conf
-        ;;
-    hyprland)
-        check test -x /usr/bin/horizon
-        check test -f /usr/share/wayland-sessions/event-horizon.desktop
-        check grep -q 'bind(key("A"), hl.dsp.exec_cmd("perihelion-drawer"), "App drawer")' /usr/share/event-horizon/skel/hypr/hyprland.lua
-        check grep -q 'bind(key("G"), toggleGlass, ' /usr/share/event-horizon/skel/hypr/hyprland.lua
-        check grep -q 'bind(key("O"), hl.dsp.exec_cmd("eh-ipc overview-toggle"), "Overview")' /usr/share/event-horizon/skel/hypr/hyprland.lua
-        check test -x /usr/bin/horizon-wallpaper
-        check test -x /usr/bin/horizon-clipstack-pick
-        check test -f /etc/xdg/xdg-desktop-portal/hyprland-portals.conf
-        ;;
-    niri)
-        check test -x /usr/bin/horizon
-        check test -f /home/tester/.config/niri/config.kdl
-        check niri validate -c /home/tester/.config/niri/config.kdl
-        check grep -q 'Mod+A hotkey-overlay-title="App drawer" { spawn "perihelion-drawer"; }' /home/tester/.config/niri/config.kdl
-        check grep -q 'Mod+Shift+W hotkey-overlay-title="Wallpaper picker"' /home/tester/.config/niri/config.kdl
-        has_one_binds_block() { [[ $(grep -c '^binds {' /home/tester/.config/niri/config.kdl) -eq 1 ]]; }
-        check has_one_binds_block
-        check grep -q 'Mod+G hotkey-overlay-title="Glass mode' /home/tester/.config/niri/config.kdl
-        check grep -q '^include optional=true "glass.kdl"$' /home/tester/.config/niri/config.kdl
-        check grep -q 'xcursor-theme "Bibata-Modern-Classic"' /home/tester/.config/niri/config.kdl
-        check test -f /etc/xdg/xdg-desktop-portal/niri-portals.conf
         ;;
 esac
 echo "::endgroup::"

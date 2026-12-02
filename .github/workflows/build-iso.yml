@@ -1,7 +1,7 @@
 ---
 # Build the Perihelion installer ISOs on GitHub's servers.
 #
-# 1. check:   every package each flavor lists exists (Fedora, Terra, COPR)
+# 1. check:   every package each flavor lists exists (Fedora, Terra)
 # 2. release: on main, make sure the rolling "testing" pre-release exists
 # 3. build:   per flavor, in a fedora:45 container:
 #             - rehearse the install: install the flavor's packages exactly as
@@ -11,6 +11,9 @@
 #               build perihelion-<flavor>.iso and verify it
 #             - replace that flavor's ISO (+ .sha256) on "testing"
 #             A failing flavor keeps its previous ISO; the others still publish.
+#
+# Mango is the only flavor today. The flavor input and matrix stay so another
+# flavor can be added back: docs/restoring-flavors.md.
 #
 # ISOs go to a GitHub Release, not to workflow artifacts: release files
 # don't count against the Actions storage quota (500 MB on a free private
@@ -28,7 +31,7 @@ on:
         required: true
         default: all
         type: choice
-        options: [all, mango, hyprland, niri]
+        options: [all, mango]
   push:
     branches: [main]
     paths:
@@ -67,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           case "${INPUT_FLAVOR:-all}" in
-            all) flavors='["mango","hyprland","niri"]' ;;
+            all) flavors='["mango"]' ;;
             *)   flavors="[\"${INPUT_FLAVOR}\"]" ;;
           esac
           publish=false
@@ -114,15 +117,15 @@ jobs:
           notes=$(cat <<EOF
           Automatic test builds. Not a stable release.
 
-          Each flavor's ISO is replaced only when that flavor builds and its install
-          rehearsal passes, so the file name's commit can differ between flavors.
+          The ISO is replaced only when it builds and its install rehearsal passes,
+          so the commit in its file name can be older than the newest one on main.
           After installing, \`cat /usr/share/perihelion/release\` shows the same commit.
 
-          Each ISO is Fedora's Everything netinstall installer with the Perihelion
+          The ISO is Fedora's Everything netinstall installer with the Perihelion
           kickstart. Boot it, pick a disk and create your user; packages download
           during installation, so the machine needs internet.
 
-          Verify a download with: \`sha256sum -c perihelion-<flavor>-*.iso.sha256\`
+          Verify a download with: \`sha256sum -c perihelion-mango-*.iso.sha256\`
 
           Built without wallpapers (the login screen uses a plain background).
           EOF
@@ -155,18 +158,6 @@ jobs:
             git-core xorriso rsync isomd5sum pykickstart curl gh gnupg2 fedora-gpg-keys xz
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Cache nwg-drawer
-        id: drawer-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            system_files/common/usr/bin/nwg-drawer
-            system_files/common/usr/share/nwg-drawer
-            system_files/common/usr/share/licenses/nwg-drawer
-          key: nwg-drawer-fc45-${{ hashFiles('scripts/build-nwg-drawer.sh') }}
-      - name: Build nwg-drawer
-        if: steps.drawer-cache.outputs.cache-hit != 'true'
-        run: scripts/build-nwg-drawer.sh
       - name: Cache Wine and winetricks
         id: wine-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

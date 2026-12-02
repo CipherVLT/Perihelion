@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Show every keybind in a searchable list (Super+H).
-#   Mango:    reads the "#: description" line above each bind in
-#             ~/.config/mango/cfg/keybinds.conf (older installs: config.conf)
-#   Hyprland: reads each bind's description from `hyprctl binds -j`
-#   Niri:     opens niri's own hotkey overlay
+# Reads the "#: description" line above each bind in Mango's
+# ~/.config/mango/cfg/keybinds.conf (older installs: config.conf).
 # Run with --print to list them in a terminal instead.
 set -euo pipefail
 
@@ -36,21 +34,6 @@ mango_list() {
     ' "${config}"
 }
 
-hyprland_list() {
-    hyprctl binds -j | python3 -c '
-import json, sys
-names = [(64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT")]
-for b in json.load(sys.stdin):
-    mods = "+".join(n for bit, n in names if b.get("modmask", 0) & bit)
-    key = b.get("key") or ("code:%s" % b.get("keycode"))
-    if key.startswith("mouse:"):
-        key = {"mouse:272": "left drag", "mouse:273": "right drag"}.get(key, key)
-    keys = (mods + "+" if mods else "") + key
-    desc = b.get("description") or (b.get("dispatcher", "") + " " + b.get("arg", "")).strip()
-    print("%-30s %s" % (keys, desc))
-'
-}
-
 show() {
     if [[ "${1:-}" == --print ]] || ! command -v fuzzel >/dev/null; then
         cat
@@ -59,10 +42,4 @@ show() {
     fi
 }
 
-if [[ -n "${NIRI_SOCKET:-}" && "${1:-}" != --print ]]; then
-    exec niri msg action show-hotkey-overlay
-elif [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-    hyprland_list | show "$@"
-else
-    mango_list | show "$@"
-fi
+mango_list | show "$@"

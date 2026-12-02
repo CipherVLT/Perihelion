@@ -4,14 +4,13 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 This project includes or adapts work from the following projects.
 
 horizon-forge (https://github.com/CipherVLT/horizon-forge), Apache-2.0
-  build/build-event-horizon.sh, build/install-strata.sh, build/install-satty.sh,
-  build/refs/*, system_files/common/usr/bin/strata,
-  system_files/common/usr/libexec/perihelion-*, system_files/hyprland/*,
-  system_files/event-horizon/*: ported and renamed from horizon-forge.
+  build/install-strata.sh, build/refs/*, system_files/common/usr/bin/strata,
+  system_files/common/usr/libexec/perihelion-*: ported and renamed from
+  horizon-forge.
 
 Veyl OS (https://github.com/CipherVLT/veyl-os)
-  Hyprland and Event Horizon configuration the horizon-forge defaults derive from;
-  the fastfetch layout and perihelion-os-age (from os-age).
+  The keybinds and look the Mango config translates; the fastfetch layout and
+  perihelion-os-age (from os-age).
 
 dwm-titus by Chris Titus Tech (https://github.com/ChrisTitusTech/dwm-titus), MIT
   scripts/build-iso.sh is adapted from scripts/build-dwm-fedora-installer-iso.sh,
@@ -56,10 +55,6 @@ dwm-titus by Chris Titus Tech (https://github.com/ChrisTitusTech/dwm-titus), MIT
     FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
     DEALINGS IN THE SOFTWARE.
 
-niri (https://github.com/YaLTeR/niri), GPL-3.0-or-later
-  system_files/niri/usr/share/perihelion/niri/default-config.kdl is niri 26.04's
-  resources/default-config.kdl, unmodified (edited at install time).
-
 Catppuccin (https://catppuccin.com), MIT
   The Macchiato palette used throughout; the kitty colors in
   system_files/common/etc/xdg/kitty/kitty.conf follow github.com/catppuccin/kitty.
@@ -67,22 +62,17 @@ Catppuccin (https://catppuccin.com), MIT
 Pixie SDDM theme by xCaptaiN09 (https://github.com/xCaptaiN09/pixie-sddm), MIT
   system_files/common/usr/share/sddm/themes/pixie (see LICENSE and SOURCE there).
 
-Built in CI and shipped on the ISO (not stored in this repository):
-  nwg-drawer by Piotr Miller (https://github.com/nwg-piotr/nwg-drawer), MIT
-    The Super+A app drawer, v0.7.5, built by scripts/build-nwg-drawer.sh.
-    Its license and the gotk4 license are installed in
-    /usr/share/licenses/nwg-drawer.
-
 
 Downloaded at install time, not redistributed in this repository:
   Perihelion Shell (https://github.com/CipherVLT/perihelion-shell), GPL-3.0.
-    The Mango flavor's bar and desktop, built from the commit in
+    The bar and desktop, built from the commit in
     build/refs/perihelionbar.ref. Perihelion Bar began as a fork of simpbar by
     jaytheoutpatient, used and changed with his permission.
     Catppuccin palette (https://catppuccin.com), MIT.
-  Event Horizon (https://github.com/Event-Horizon-desktop-environment/Event-Horizon), MIT
+    Its palettes include Event Horizon's colour themes
+    (https://github.com/Event-Horizon-desktop-environment), GPL-3.0, with
+    per-scheme credits in /usr/share/perihelion/palettes/NOTICE.md.
   Strata (https://github.com/lgse/strata), MIT
-  Satty (https://github.com/gabm/Satty), MPL-2.0
 
 Wallpapers (not in this repository)
   scripts/fetch-wallpapers.sh downloads, for local builds only:

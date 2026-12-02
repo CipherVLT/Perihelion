@@ -555,7 +555,7 @@ Rectangle {
                                     var finalName = n ? n.toString() : (f ? f.toString() : (d ? d.toString() : "Session " + (idx + 1)));
                                     return cleanName(finalName) + (sessionModel.count > 1 ? " ▾" : "");
                                 }
-                                return "Hyprland";
+                                return "Mango";
                             }
                             color: "white"
                             font.pixelSize: 13
