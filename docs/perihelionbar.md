@@ -193,7 +193,12 @@ The login screen preselects **Perihelion (MangoWM)**
 (`/usr/share/wayland-sessions/perihelion.desktop`). It runs `perihelion-session`, which
 copies `/usr/share/perihelion/mango/` into `~/.config/mango` when you have no
 `config.conf` there yet (a config of yours is never touched), then starts Mango. The
-stock **Mango** session is still listed.
+image itself puts no Mango config in your home, so this first login is where yours
+comes from. The copy gets rounded window corners (`border_radius=12` in
+`cfg/appearance.conf`), or square ones (`0`, as shipped) when NVIDIA's proprietary
+driver is loaded, since SceneFX draws dots along rounded borders there. Change it
+later in Perihelion Settings > Mango > Decoration. The stock **Mango** session is still
+listed, but it doesn't copy anything, so it starts with Mango's own config: no bar, no dock.
 
 `~/.config/mango/cfg/autostart.conf` holds one line, `exec_once=perihelion-session-start`.
 It starts each piece once and skips what is already running: the dbus activation

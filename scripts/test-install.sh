@@ -82,6 +82,33 @@ echo "::endgroup::"
 echo "::group::Checks"
 fail=0
 check() { if "$@"; then echo "  ok    $*"; else echo "  FAIL  $*"; fail=1; fi; }
+# Mango: the build seeds no ~/.config/mango, in /etc/skel or for the tester;
+# perihelion-session writes it at the first login. Give the tester that
+# first login now, through the session itself (a stand-in mango: the real
+# one needs a display), so every check of ~/.config/mango below sees what
+# a new user gets. The radius comes from the session's real NVIDIA check
+# (/proc/driver/nvidia/version): a container has no proprietary driver, so
+# 12 is expected here; the NVIDIA branch is checked with a stand-in driver
+# file for the newcomer further down.
+if [[ "${flavor}" == mango ]]; then
+    check test ! -e /etc/skel/.config/mango
+    check test ! -e /home/tester/.config/mango
+    expected_radius=12
+    [[ -r /proc/driver/nvidia/version ]] && expected_radius=0
+    mkdir -p /tmp/stub-mango
+    # shellcheck disable=SC2016  # expands when the stub runs
+    printf '#!/bin/sh\necho "$*" >> "$HOME/mango-ran"\n' > /tmp/stub-mango/mango
+    chmod 755 /tmp/stub-mango/mango
+    # session_login USER [VAR=VALUE...]: one login through perihelion-session
+    session_login() {
+        local u=$1
+        shift
+        runuser -u "${u}" -- env -i HOME="/home/${u}" USER="${u}" PATH=/tmp/stub-mango:/usr/bin:/bin "$@" perihelion-session
+    }
+    check session_login tester
+    check test -s /home/tester/mango-ran
+    rm -f /home/tester/mango-ran
+fi
 check test -x /usr/libexec/strata/strata
 check grep -q 'inode/directory=io.github.lgse.Strata.desktop' /etc/xdg/mimeapps.list
 # Strata's "Extract here" / "Extract to…" for .tar.xz, .tar.bz2 and .tar.zst:
@@ -365,20 +392,19 @@ PY
         check grep -qx 'Session=/usr/share/wayland-sessions/perihelion.desktop' /var/lib/sddm/state.conf
         sddm_owns_state() { [ "$(stat -c %U /var/lib/sddm/state.conf)" = sddm ]; }
         check sddm_owns_state
-        # A user created after the install, first login through the session
-        # (a stand-in mango: the real one needs a display). /etc/skel gives a
-        # new account the config; with it gone, the session writes it.
+        # A user created after the install, on a machine with NVIDIA's
+        # proprietary driver (a stand-in driver file): /etc/skel gives the
+        # account no Mango config, the first login through the session
+        # writes it, and with that driver the corners stay square, so the
+        # copy is the shipped defaults byte for byte.
         useradd -m newcomer
-        skel_has_defaults() { local f; for f in /usr/share/perihelion/mango/config.conf /usr/share/perihelion/mango/cfg/*.conf; do cmp -s "${f}" "/home/newcomer/.config/mango/${f#/usr/share/perihelion/mango/}" || { echo "      differs: ${f}"; return 1; }; done; }
-        check skel_has_defaults
-        mkdir -p /tmp/stub-mango
-        # shellcheck disable=SC2016  # expands when the stub runs
-        printf '#!/bin/sh\necho "$*" >> "$HOME/mango-ran"\n' > /tmp/stub-mango/mango
-        chmod 755 /tmp/stub-mango/mango
-        rm -rf /home/newcomer/.config/mango
-        first_login() { runuser -u newcomer -- env -i HOME=/home/newcomer USER=newcomer PATH=/tmp/stub-mango:/usr/bin:/bin perihelion-session; }
+        check test ! -e /home/newcomer/.config/mango
+        printf 'NVRM version: stand-in\n' > /tmp/stub-nvidia-version
+        chmod 644 /tmp/stub-nvidia-version
+        first_login() { session_login newcomer NVIDIA_DRIVER_FILE=/tmp/stub-nvidia-version; }
         check first_login
         check test -s /home/newcomer/mango-ran
+        check grep -qx 'border_radius=0' /home/newcomer/.config/mango/cfg/appearance.conf
         check diff -r /usr/share/perihelion/mango /home/newcomer/.config/mango
         check mango -p -c /home/newcomer/.config/mango/config.conf
         mango_hash() { find /home/newcomer/.config/mango -type f -print0 | sort -z | xargs -0 sha256sum; }
@@ -430,7 +456,13 @@ PY
         check grep -q -- '--window-bg-color: rgba(' /tmp/ttest/.config/gtk-4.0/perihelion-glass.css
         check grep -q 'window.background' /tmp/ttest/.config/gtk-3.0/perihelion-glass.css
         check grep -qx '@import url("perihelion-glass.css");' /tmp/ttest/.config/gtk-4.0/gtk.css
-        check grep -rqx 'border_radius=12' /home/tester/.config/mango/
+        # Corners: the image ships 0 (the NVIDIA-safe value); the tester's
+        # first login above wrote the radius for this machine, and that is
+        # the only line of their copy that differs from the shipped one.
+        check grep -qx 'border_radius=0' /usr/share/perihelion/mango/cfg/appearance.conf
+        check grep -qx "border_radius=${expected_radius}" /home/tester/.config/mango/cfg/appearance.conf
+        only_radius_differs() { sed "s/^border_radius=0\$/border_radius=${expected_radius}/" /usr/share/perihelion/mango/cfg/appearance.conf | cmp -s - /home/tester/.config/mango/cfg/appearance.conf; }
+        check only_radius_differs
         check grep -rqx 'blur_params_num_passes=4' /home/tester/.config/mango/
         check grep -rqx 'blur_params_contrast=1.15' /home/tester/.config/mango/
         check grep -q 'perihelion-theme --force --glass' /usr/bin/perihelion-glass

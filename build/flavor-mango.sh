@@ -31,12 +31,12 @@ while read -r prog; do
     command -v "${prog}" >/dev/null 2>&1 || [[ -x "${prog}" ]] || die "Mango config launches ${prog}, which is not installed"
 done < <(sed -n -E 's/^(bind[a-z]*|mousebind|axisbind|gesturebind)=[^,]*,[^,]*,spawn,([^ ,]+).*/\2/p; s/^exec_once=([^ ]+).*/\1/p' "${cfg}" "${share}"/mango/cfg/*.conf | sort -u)
 
-# Each user gets their own editable copies (existing files are kept).
-seed_user_file "${cfg}" .config/mango/config.conf
-# The parts config.conf pulls in (Perihelion Settings' Mango pages edit them).
-for part in "${share}"/mango/cfg/*.conf; do
-    seed_user_file "${part}" ".config/mango/cfg/$(basename "${part}")"
-done
+# ~/.config/mango is not seeded here, neither in /etc/skel nor for the
+# account Anaconda made: perihelion-session copies /usr/share/perihelion/mango
+# in at the first login, on the user's own hardware, and picks the corner
+# radius there (12, or 0 with NVIDIA's proprietary driver, which the
+# installer environment doesn't load). A copy made here would fix the
+# radius for good, since the session never touches an existing config.
 # perihelionbar draws text with one TTF file; point it at the installed
 # JetBrainsMono Nerd Font (perihelionbar's own default is Arch's path).
 # Regular weight by file name (fontconfig style matching picked ExtraBold).
