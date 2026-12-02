@@ -1,14 +1,15 @@
 # Perihelion
 
-A minimal Fedora for gamers and creators, in three tiling flavors:
+A minimal Fedora for gamers and creators, on one tiling desktop:
 
 | Flavor | Compositor | Shell | Notes |
 |---|---|---|---|
-| **Hyprland** | Hyprland 0.56+ (COPR `nett00n/hyprland`) | Event Horizon | Lua config from horizon-forge / Veyl OS |
-| **Niri** | niri (Fedora) | Event Horizon | niri's default config, Perihelion apps swapped in |
-| **Mango** | mangowm (Terra) | perihelionbar + swaybg | Veyl OS keybinds, gaps and look translated to Mango |
+| **Mango** | mangowm (Terra) | [Perihelion Shell](https://github.com/CipherVLT/perihelion-shell) + swaybg | Veyl OS keybinds, gaps and look translated to Mango |
 
-Every flavor starts from Fedora's `@core` and adds only what a desktop needs
+Earlier versions also had two other flavors; [docs/restoring-flavors.md](docs/restoring-flavors.md)
+says how to bring one back from git history.
+
+It starts from Fedora's `@core` and adds only what a desktop needs
 to work: network, Bluetooth, firewall, PipeWire audio, Mesa/Vulkan, a login
 screen, kitty, Firefox, Strata, gamescope and the tools to build software
 from source. No office suite, no
@@ -21,9 +22,9 @@ lean too. If something seems missing, it was a weak dependency: add it to a
 list in `packages/` (or flip that dnf setting).
 
 **Status: pre-alpha, targeting Fedora 45.** Nothing here has been installed
-on real hardware yet. Mango is the first flavor to test.
+on real hardware yet.
 
-## What every flavor includes
+## What it includes
 
 - **Login:** SDDM on a Wayland greeter, Pixie theme
 - **Terminal:** kitty. **Browser:** Firefox. **Launcher:** fuzzel, opened by `perihelion-launcher` so its icons follow the icon theme you pick (same as the dock and app drawer)
@@ -71,15 +72,15 @@ Run `perihelion-doctor --save` and share `~/perihelion-doctor.txt`.
 
 ## Keybinds
 
-All three flavors share your Veyl OS keybind set: Super+Return terminal,
+Your Veyl OS keybind set: Super+Return terminal,
 Super+D launcher, Super+A app drawer, Super+E files, Super+B browser,
 Super+O overview, Super+Shift+W wallpaper, Super+Shift+Q
-power menu, Super+H every keybind. Hyprland and Niri also have Super+V
-clipboard history and Super+T settings (Event Horizon).
+power menu, Super+H every keybind. The full list is under
+[Mango: first login](#mango-first-login).
 
 ## Look
 
-Every flavor: Adwaita icons, the Bibata Modern Classic cursor at 24 px,
+Adwaita icons, the Bibata Modern Classic cursor at 24 px,
 and DejaVu Sans Mono 11 pt in kitty, with kitty in Catppuccin Macchiato.
 Change the icons or cursor in `~/.config/gtk-3.0/settings.ini` and
 `gtk-4.0/settings.ini` (plus `gsettings set org.gnome.desktop.interface ...`),
@@ -96,9 +97,9 @@ touch darker and more saturated, cached once per wallpaper). Menus and
 popovers stay nearly solid, since Mango doesn't blur behind popups. Turn it
 off with Super+G or Perihelion Settings > Window glass. A `gtk.css` of your
 own is left alone; put `@import url("perihelion-glass.css");` at its top to
-keep the glass. On Hyprland and Niri, Super+G makes windows see-through.
+keep the glass.
 The Honkers Railway Launcher is always glass; add your own apps with a
-window rule (examples in each compositor's config).
+window rule (examples in Mango's config).
 
 ## Mango: first login
 
@@ -122,7 +123,7 @@ Pick **Mango** on the login screen. Super is the Windows key.
 | Super+Shift+Q | Power menu (also the power button on the bar) |
 | Ctrl+drag / Alt+right-click | Move / remove a desktop widget (Mango; add them in Perihelion Settings) |
 | Super+Shift+G | Blur strength (Mango): normal, strong, soft, off |
-| Super+G | Glass mode (Mango: frosted GTK windows on/off; Hyprland: the focused window; Niri: every window) |
+| Super+G | Glass mode: frosted GTK windows on/off |
 | Super+H | **Every keybind, searchable** |
 | Super+Shift+E | Log out |
 
@@ -142,12 +143,12 @@ Pick **Mango** on the login screen. Super is the Windows key.
 ## Layout
 
 ```
-kickstart/base.ks          repos, services, installer settings (all flavors)
-kickstart/flavors/*.ks     extra repos per flavor + which package lists it uses
+kickstart/base.ks          repos, services, installer settings
+kickstart/flavors/*.ks     extra repos per flavor + which package lists it uses (mango.ks)
 kickstart/post.ks          the %post steps (copy repo in, run build/*.sh)
 packages/*.txt             package lists, one name per line
 build/                     scripts run inside the new system during install
-system_files/<tree>/       files copied onto / (common, event-horizon, hyprland, niri, mango)
+system_files/<tree>/       files copied onto / (common, mango)
 branding/wallpapers/       default wallpapers
 scripts/                   render-ks.sh, build-iso.sh, check-packages.sh (run on your machine)
 ```
@@ -156,9 +157,9 @@ To add or remove a package, edit the list in `packages/` and rebuild.
 
 ## Download a test ISO
 
-GitHub builds all three ISOs automatically on every push to `main` that
+GitHub builds the ISO automatically on every push to `main` that
 changes the recipe (and on demand: **Actions → Build ISOs → Run workflow**).
-They are attached to the **testing** pre-release under **Releases**, each with
+It is attached to the **testing** pre-release under **Releases**, with
 a `.sha256` file. Download one, boot it in a VM, install.
 
 **Which build is this?** Every ISO file name ends in the commit it was built
@@ -184,7 +185,7 @@ Linux with the tools below, or inside a `fedora:45` container. On Fedora:
 ```sh
 sudo dnf install xorriso rsync isomd5sum pykickstart
 
-# 1. Check every package exists (Fedora + Terra + COPR)
+# 1. Check every package exists (Fedora + Terra)
 podman run --rm -v "$PWD":/src:Z -w /src registry.fedoraproject.org/fedora:45 \
     scripts/check-packages.sh all
 
@@ -210,9 +211,8 @@ To read the final kickstart without building: `scripts/render-ks.sh mango`.
 
 ## Credits
 
-Perihelion Settings (Mango flavor) has three sections. **Bar**: appearance,
-modules and shortcuts. **Mango**: the compositor's own settings in Event
-Horizon's order (General, Decoration, Keyboards, Mouse & Touchpad, Binds,
+Perihelion Settings has three sections. **Bar**: appearance,
+modules and shortcuts. **Mango**: the compositor's own settings (General, Decoration, Keyboards, Mouse & Touchpad, Binds,
 Layouts, Animations, Misc, Render, Cursor, Group, XWayland, OpenGL, Quirks,
 then Monitors, rules, Autostart and Environment). X11-only apps run through
 XWayland, which Mango always has on; OpenGL holds the NVIDIA switches
@@ -221,8 +221,8 @@ XWayland, which Mango always has on; OpenGL holds the NVIDIA switches
 OpenVPN `.ovpn`, live throughput), Boot and Login.
 `perihelion-settings --page XWayland` opens on a page.
 
-The Mango flavor's bar and desktop are [Perihelion Shell](https://github.com/CipherVLT/perihelion-shell) (GPL-3.0),
-a native Zig/Wayland desktop for MangoWM and Hyprland (its credits: NOTICE).
+The bar and desktop are [Perihelion Shell](https://github.com/CipherVLT/perihelion-shell) (GPL-3.0),
+a native Zig/Wayland desktop (its credits: NOTICE).
 The Catppuccin presets come from **Mirrez**'s Catppuccin matugen
 package; the palette is [Catppuccin](https://catppuccin.com) (MIT).
 The other palettes in Perihelion Settings (about 260, searchable) are
@@ -231,9 +231,8 @@ themes (GPL-3.0), imported as they are; credits for each upstream scheme are in
 `/usr/share/perihelion/palettes/NOTICE.md` (Monokai's are left out: it has
 no open licence). Your own palette files go in
 `~/.local/share/perihelion/palettes/`.
-On Mango the Super+A app drawer is Perihelion Shell's Quickshell drawer
-(right-click an app to pin it to the dock). Hyprland and Niri use [nwg-drawer](https://github.com/nwg-piotr/nwg-drawer)
-by **Piotr Miller** (MIT).
+The Super+A app drawer is Perihelion Shell's Quickshell drawer
+(right-click an app to pin it to the dock).
 
 Built from pieces of [horizon-forge](https://github.com/CipherVLT/horizon-forge)
 and [Veyl OS](https://github.com/CipherVLT/veyl-os). The ISO build approach
