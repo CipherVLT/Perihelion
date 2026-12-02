@@ -4,15 +4,15 @@
 #   + one %packages section built from the lists the flavor names
 #   + kickstart/post.ks
 #
-# Usage: scripts/render-ks.sh <hyprland|niri|mango> [OUTPUT]
+# Usage: scripts/render-ks.sh <mango> [OUTPUT]
 # Default output: out/perihelion-<flavor>.ks
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 flavor=${1:-}
 case "${flavor}" in
-    hyprland | niri | mango) ;;
-    *) echo "usage: $0 <hyprland|niri|mango> [OUTPUT]" >&2; exit 1 ;;
+    mango) ;;
+    *) echo "usage: $0 <mango> [OUTPUT]" >&2; exit 1 ;;
 esac
 output=${2:-"${repo_dir}/out/perihelion-${flavor}.ks"}
 flavor_ks="${repo_dir}/kickstart/flavors/${flavor}.ks"
