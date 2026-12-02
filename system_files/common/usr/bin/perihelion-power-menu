@@ -4,8 +4,7 @@
 set -euo pipefail
 
 lock() {
-    # Mango has no shell with a lock screen; Event Horizon (Hyprland, Niri)
-    # locks on logind's request.
+    # Perihelion Shell's lock screen; anything else locks on logind's request.
     if [[ -n "${MANGO_INSTANCE_SIGNATURE:-}" ]] && command -v perihelion-lock >/dev/null; then
         exec perihelion-lock
     fi
@@ -13,12 +12,7 @@ lock() {
 }
 
 logout() {
-    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-        # Hyprland 0.57 takes Lua dispatchers; 0.56 the classic name.
-        hyprctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1 || exec hyprctl dispatch exit
-    elif [[ -n "${NIRI_SOCKET:-}" ]]; then
-        exec niri msg action quit --skip-confirmation
-    elif command -v mmsg >/dev/null; then
+    if command -v mmsg >/dev/null; then
         exec mmsg dispatch quit
     else
         exec loginctl terminate-session "${XDG_SESSION_ID:-}"

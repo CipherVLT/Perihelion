@@ -4,9 +4,8 @@
 #   perihelion-greeter-sync --image FILE [--bg '#rrggbb' --text '#rrggbb' --accent '#rrggbb']
 #   perihelion-greeter-sync --color '#rrggbb' [--bg ... --text ... --accent ...]
 #
-# perihelion-theme runs it on every wallpaper change (Mango) with its colors;
-# Perihelion's wallpaper picker runs it with just the image on Hyprland and
-# Niri, and Pixie then picks its accent from the image itself.
+# perihelion-theme runs it on every wallpaper change with its colors. Given
+# just the image, Pixie picks its accent from the image itself.
 #
 # The greeter runs before anyone logs in, so it can't read home folders: the
 # image and a theme.conf.user go to /usr/local/share/perihelion/greeter

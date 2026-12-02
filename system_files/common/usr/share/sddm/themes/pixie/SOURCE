@@ -9,3 +9,5 @@ Changes for Perihelion (via horizon-forge):
 - assets/avatar.jpg (the author's picture) and assets/background.jpg are not
   included. Users without ~/.face.icon get the first letter of their name.
 - Not included: install.sh, flake.*, screenshots.
+- Main.qml: the session label shown when SDDM lists no sessions is "Mango"
+  (upstream: "Hyprland").

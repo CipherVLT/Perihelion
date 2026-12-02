@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# perihelion-launcher: the app launcher (Super+D in every flavor).
+# perihelion-launcher: the app launcher (Super+D).
 #
 # fuzzel draws app icons from the theme named in its own fuzzel.ini and
 # otherwise from hicolor, so on its own it ignores the icon theme picked in
-# Perihelion Settings / Event Horizon and shows stock icons next to a themed
+# Perihelion Settings and shows stock icons next to a themed
 # dock. This looks the current theme up each time, the same places the dock,
 # app drawer, GTK and Qt read it, and passes it to fuzzel. Nothing to keep in
 # sync: a theme change shows the next time the launcher opens.
@@ -24,9 +24,8 @@ ini_value() {  # FILE KEY: first value of KEY
     sed -n "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*//p" "$1" | head -n1 | clean
 }
 
-# "value<TAB>source" per line, best first. Perihelion Settings (Mango) and
-# Event Horizon's settings (Hyprland, Niri) both write the theme to the GTK
-# 3/4 and Qt files and to dconf; the dock and the app drawer read the GTK 3
+# "value<TAB>source" per line, best first. Perihelion Settings writes the
+# theme to the GTK 3/4 and Qt files and to dconf; the dock and the app drawer read the GTK 3
 # file, so it leads. dconf is read directly, not through gsettings, which
 # answers Adwaita (its schema default) when dconf has nothing.
 candidates() {
