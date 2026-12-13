@@ -51,8 +51,10 @@ nethogs
 #     tigon, ...), older Wi-Fi and Bluetooth chips (Ralink, Atheros ath9k_htc
 #     and ath3k), and laptop amplifier and sound codecs
 #   amd-ucode-firmware: AMD CPU microcode
+#   microcode_ctl: Intel CPU microcode (nothing recommends it)
 linux-firmware
 amd-ucode-firmware
+microcode_ctl
 # `dnf copr` and the other dnf5 plugins
 dnf5-plugins
 

@@ -326,11 +326,11 @@ for side in left right; do
     check test -f "/usr/share/sounds/freedesktop/stereo/audio-channel-front-${side}.oga"
 done
 # Firmware other people's hardware needs: AMD graphics, Realtek wired network,
-# AMD CPU microcode, and Wi-Fi/Bluetooth from the hardware-support group
-check rpm -q linux-firmware amd-gpu-firmware amd-ucode-firmware intel-gpu-firmware nvidia-gpu-firmware \
+# AMD and Intel CPU microcode, and Wi-Fi/Bluetooth from the hardware-support group
+check rpm -q linux-firmware amd-gpu-firmware amd-ucode-firmware microcode_ctl intel-gpu-firmware nvidia-gpu-firmware \
     realtek-firmware mt7xxx-firmware atheros-firmware brcmfmac-firmware iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlbluetooth-firmware
 has_firmware() { compgen -G "/usr/lib/firmware/$1/*" >/dev/null; }
-for d in amdgpu rtl_nic amd-ucode; do
+for d in amdgpu rtl_nic amd-ucode intel-ucode; do
     check has_firmware "${d}"
 done
 case "${flavor}" in
