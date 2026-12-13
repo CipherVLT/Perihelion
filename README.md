@@ -26,7 +26,7 @@ on real hardware yet.
 
 ## What it includes
 
-- **Login:** SDDM on a Wayland greeter, Pixie theme
+- **Login:** SDDM with the Pixie theme (the login screen runs on Xorg, falling back to Weston on its own; the desktop session is Wayland)
 - **Terminal:** kitty. **Browser:** Firefox. **Launcher:** fuzzel, opened by `perihelion-launcher` so its icons follow the icon theme you pick (same as the dock and app drawer)
 - **Files:** [Strata](https://github.com/lgse/strata), wired in as the file manager everywhere:
   folders opened from any app, "Show in folder" / "Open containing folder" in Firefox
@@ -100,6 +100,19 @@ own is left alone; put `@import url("perihelion-glass.css");` at its top to
 keep the glass.
 The Honkers Railway Launcher is always glass; add your own apps with a
 window rule (examples in Mango's config).
+
+## If the login screen doesn't appear
+
+The installed system boots to the SDDM login screen. Two safety nets stand
+behind it: SDDM restarts a greeter that crashes, and
+`perihelion-greeter-watchdog` checks that a login screen actually appeared.
+If none is up a minute after boot, it restarts SDDM on the other display
+server (Xorg, then Weston's kiosk shell) and keeps that choice when it works.
+If neither works, tty1 gets a text login again with a note on screen: log
+in there, run `exec perihelion-session` for the desktop, and see
+`journalctl -b -u sddm` and `/var/lib/perihelion/greeter/`.
+`sudo /usr/libexec/perihelion-greeter-mode wayland` (or `x11`) picks the
+login screen's display server by hand.
 
 ## Mango: first login
 

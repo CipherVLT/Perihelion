@@ -91,7 +91,7 @@ do_sddm() {
             echo
             echo "[Autologin]"
             echo "User=${user}"
-            echo "Session=mango.desktop"
+            echo "Session=perihelion.desktop"
         fi
     } > "${tmp}"
     chmod 0644 "${tmp}"
