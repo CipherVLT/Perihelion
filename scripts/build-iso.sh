@@ -43,6 +43,8 @@ case "${flavor}" in
 esac
 [[ -n "${output_iso}" ]] || { usage >&2; exit 1; }
 (( download )) || [[ -n "${input_iso}" ]] || { err "give --input ISO or --download"; exit 1; }
+# No ISO with an uncredited wallpaper (or a placeholder credit).
+"$(dirname "${BASH_SOURCE[0]}")/check-credits.sh"
 for command in xorriso rsync implantisomd5 checkisomd5 sha256sum; do
     command -v "${command}" >/dev/null 2>&1 || { err "missing required command: ${command}"; exit 1; }
 done
@@ -123,11 +125,9 @@ work_dir="$(mktemp -d)"
 tmp_output=
 trap 'rm -rf "${work_dir}"; [[ -z ${tmp_output} ]] || rm -f "${tmp_output}"' EXIT
 
-if compgen -G "${repo_dir}/branding/wallpapers/*.png" >/dev/null; then
-    printf 'Including the wallpapers in branding/wallpapers (personal-use artwork:\n'
+if [[ -f "${repo_dir}/branding/wallpapers/CREDITS.local" ]]; then
+    printf 'Including wallpapers from scripts/fetch-wallpapers.sh (personal-use artwork:\n'
     printf 'this ISO is for your own machines; do not publish it).\n'
-else
-    printf 'No wallpapers in branding/wallpapers (scripts/fetch-wallpapers.sh adds them); plain backgrounds.\n'
 fi
 
 ks_file="${work_dir}/perihelion.ks"

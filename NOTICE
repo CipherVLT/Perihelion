@@ -74,7 +74,12 @@ Downloaded at install time, not redistributed in this repository:
     per-scheme credits in /usr/share/perihelion/palettes/NOTICE.md.
   Strata (https://github.com/lgse/strata), MIT
 
-Wallpapers (not in this repository)
+Perihelion's artwork (branding/wallpapers)
+  Commissioned for Perihelion Linux. Title, artist and license of each image:
+  branding/wallpapers/CREDITS. Not covered by this project's Apache-2.0
+  license.
+
+Wallpapers for personal builds (not in this repository)
   scripts/fetch-wallpapers.sh downloads, for local builds only:
     Black Hole 1, Black Hole 2 and Black Hole 3. Based on artwork by
     Kurzgesagt - In a Nutshell (https://kurzgesagt.org/), color-shifted to

@@ -47,24 +47,14 @@ else
 fi
 
 # --- Wallpapers -----------------------------------------------------------------
-# Present only if scripts/fetch-wallpapers.sh ran before the ISO was built
-# (they are personal-use artwork and never committed). Without them the login
-# screen keeps the theme's background color and desktops start plain.
-install -d /usr/share/backgrounds/perihelion /usr/share/perihelion
-walls="${PERIHELION_SRC}/branding/wallpapers"
+# branding/wallpapers: Perihelion's artwork, credited in CREDITS, and the
+# default named in DEFAULT (lib.sh: install_wallpapers). With no image there,
+# the login screen keeps the theme's background color and desktops start plain.
+install -d /usr/share/perihelion
+install_wallpapers
 wall_default=
-shopt -s nullglob
-wall_files=("${walls}"/*.png "${walls}"/*.jpg)
-shopt -u nullglob
-if (( ${#wall_files[@]} )); then
-    install -m644 "${wall_files[@]}" /usr/share/backgrounds/perihelion/
-    name=$(cat "${walls}/DEFAULT" 2>/dev/null || basename "${wall_files[0]}")
-    [[ -f "/usr/share/backgrounds/perihelion/${name}" ]] || die "DEFAULT wallpaper ${name} not found"
-    ln -sfn "${name}" /usr/share/backgrounds/perihelion/default.png
+if [[ -f /usr/share/backgrounds/perihelion/default.png ]]; then
     wall_default=/usr/share/backgrounds/perihelion/default.png
-    log "common: wallpapers installed, default ${name}"
-else
-    log "common: no wallpapers in branding/wallpapers; plain backgrounds"
 fi
 
 # --- Login screen: SDDM + Pixie -----------------------------------------------------

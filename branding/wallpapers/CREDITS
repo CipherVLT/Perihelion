@@ -1,0 +1,12 @@
+# Credits for the images in this folder: one section per file name, with
+# Title, Artist and License (Note is optional). Installed next to the images,
+# as /usr/share/backgrounds/perihelion/CREDITS.
+#
+# scripts/check-credits.sh refuses to build an ISO, here and in CI, while an
+# image has no section, a field is empty, or a value still says PLACEHOLDER.
+
+[perihelion-ringed-planet.png]
+Title: PLACEHOLDER (the artwork's title)
+Artist: PLACEHOLDER (the artist's name and link)
+License: PLACEHOLDER (the license or terms agreed with the artist)
+Note: Commissioned for Perihelion Linux.

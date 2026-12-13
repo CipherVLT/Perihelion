@@ -78,6 +78,66 @@ seed_user_file() {
     done < <(regular_users)
 }
 
+# seed_user_link TARGET RELATIVE_PATH
+# seed_user_file for a symbolic link: RELATIVE_PATH in /etc/skel and in each
+# existing account points at TARGET. A file or link already there is kept.
+seed_user_link() {
+    local target=$1 rel=$2 skel="${PERIHELION_SKEL:-/etc/skel}" user home group d
+    install -d "$(dirname "${skel}/${rel}")"
+    ln -sfn "${target}" "${skel}/${rel}"
+    while read -r user; do
+        [[ -n "${user}" ]] || continue
+        home=$(getent passwd "${user}" | cut -d: -f6)
+        group=$(id -gn "${user}")
+        [[ -e "${home}/${rel}" || -L "${home}/${rel}" ]] && continue
+        d=$(dirname "${rel}")
+        install -d -o "${user}" -g "${group}" "${home}/${d}"
+        while [[ "${d}" != . && "${d}" != / ]]; do
+            chown "${user}:${group}" "${home}/${d}"
+            d=$(dirname "${d}")
+        done
+        ln -s "${target}" "${home}/${rel}"
+        chown -h "${user}:${group}" "${home}/${rel}"
+    done < <(regular_users)
+}
+
+# install_wallpapers [ROOT]
+# branding/wallpapers into /usr/share/backgrounds/perihelion, where
+# perihelion-wallpaper, perihelion-theme and the Super+Shift+W picker look:
+# the images, CREDITS, and default.png, a link to the one DEFAULT names.
+# Every user starts with that default written down as their wallpaper: the
+# lock screen and the desktop cards' glass read only the user's own setting.
+# It names default.png, not the image, so it follows a later default.
+# The app drawer lists (and downloads into) ~/Pictures/Wallpapers, so each
+# image gets a link in there; the folder itself stays the user's to write.
+install_wallpapers() {
+    local root=${1:-/} walls="${PERIHELION_SRC}/branding/wallpapers" name f setting
+    local dest=/usr/share/backgrounds/perihelion
+    root=${root%/}
+    install -d "${root}${dest}"
+    local files=()
+    for f in "${walls}"/*.png "${walls}"/*.jpg; do
+        [[ -f "${f}" ]] && files+=("${f}")
+    done
+    if (( ! ${#files[@]} )); then
+        log "wallpapers: none in branding/wallpapers; plain backgrounds"
+        return 0
+    fi
+    install -m644 "${files[@]}" "${root}${dest}/"
+    [[ ! -f "${walls}/CREDITS" ]] || install -m644 "${walls}/CREDITS" "${root}${dest}/CREDITS"
+    name=$(cat "${walls}/DEFAULT" 2>/dev/null || true)
+    [[ -n "${name}" && -f "${root}${dest}/${name}" ]] || die "DEFAULT wallpaper '${name}' not found"
+    ln -sfn "${name}" "${root}${dest}/default.png"
+    setting=$(mktemp)
+    printf 'image %s\n' "${dest}/default.png" > "${setting}"
+    seed_user_file "${setting}" .config/perihelion/wallpaper
+    rm -f "${setting}"
+    for f in "${files[@]}"; do
+        seed_user_link "${dest}/${f##*/}" "Pictures/Wallpapers/${f##*/}"
+    done
+    log "wallpapers: ${#files[@]} installed, default ${name}"
+}
+
 # install_shell_files SRC ROOT
 # Files the Mango flavor takes straight from the pinned perihelion-shell
 # checkout SRC, so the image keeps no second copy to fall behind. ROOT is /
