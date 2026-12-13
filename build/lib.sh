@@ -6,6 +6,11 @@
 log() { printf '[perihelion] %s\n' "$*"; }
 die() { printf '[perihelion] ERROR: %s\n' "$*" >&2; exit 1; }
 
+# Any command that fails under `set -e` names itself and its line in the
+# %post log (/root/perihelion-post.log), instead of a bare non-zero exit.
+set -E
+trap 'printf "[perihelion] ERROR: \"%s\" failed (exit %s) at %s:%s\n" "${BASH_COMMAND}" "$?" "${BASH_SOURCE[0]##*/}" "${LINENO}" >&2' ERR
+
 # apply_system_files FLAVOR [ROOT]
 # Copy a flavor's system_files tree onto / (or ROOT: a temp dir in
 # scripts/check-shell-files.sh).
@@ -185,4 +190,50 @@ retry() {
         sleep $((try * 15))
     done
     return 1
+}
+
+# verify_boot_to_login
+# The last step of %post (and of scripts/test-install.sh): the installed
+# system must boot to the SDDM login screen and offer the Perihelion
+# session. Every item is listed in the log; any FAIL stops the install with
+# an error on screen, instead of a system that boots to a text console.
+verify_boot_to_login() {
+    local bad=0 exec_line
+    _boot_need() { if "$@"; then log "  ok    $*"; else log "  FAIL  $*"; bad=1; fi; }
+    _boot_want() { if "$@"; then log "  ok    $*"; else log "  WARN  $* (only the Weston fallback needs it)"; fi; }
+    log "boot check: the installed system starts the login screen"
+    _boot_need test "$(systemctl get-default)" = graphical.target
+    _boot_need test "$(readlink -f /etc/systemd/system/display-manager.service)" = /usr/lib/systemd/system/sddm.service
+    _boot_need systemctl -q is-enabled sddm.service
+    _boot_need systemctl -q is-enabled perihelion-greeter-watchdog.service
+    _boot_need test -f /usr/lib/systemd/system/sddm.service.d/50-perihelion.conf
+    _boot_need grep -qx 'Conflicts=getty@tty1.service' /usr/lib/systemd/system/sddm.service.d/50-perihelion.conf
+    _boot_need test -x /usr/bin/sddm
+    _boot_need compgen -G '/usr/bin/sddm-greeter*'
+    _boot_need getent passwd sddm
+    _boot_need test -f /etc/pam.d/sddm
+    _boot_need test -f /etc/pam.d/sddm-greeter
+    _boot_need test -f /usr/lib64/security/pam_systemd.so
+    # The greeter's display server: Xorg with the modesetting (every KMS
+    # GPU) and libinput drivers, and Qt's X11 platform plugin.
+    _boot_need test "$(/usr/libexec/perihelion-greeter-mode)" = x11
+    _boot_need test -x /usr/bin/Xorg
+    _boot_need test -f /usr/lib64/xorg/modules/drivers/modesetting_drv.so
+    _boot_need test -f /usr/lib64/xorg/modules/input/libinput_drv.so
+    _boot_need compgen -G '/usr/lib64/qt6/plugins/platforms/libqxcb.so'
+    _boot_want test -x /usr/bin/weston
+    _boot_want compgen -G '/usr/lib64/weston/kiosk-shell.so'
+    _boot_want compgen -G '/usr/lib64/qt6/plugins/platforms/libqwayland*.so'
+    _boot_need test -f /usr/share/sddm/themes/pixie/Main.qml
+    _boot_need grep -qx 'Current=pixie' /etc/sddm.conf.d/10-perihelion.conf
+    # The session the login screen starts
+    _boot_need test -f /usr/share/wayland-sessions/perihelion.desktop
+    exec_line=$(sed -n 's/^Exec=//p' /usr/share/wayland-sessions/perihelion.desktop | head -n 1)
+    _boot_need test -x "${exec_line%% *}"
+    _boot_need test -x /usr/bin/mango
+    _boot_need test -x /usr/bin/perihelion-session-start
+    _boot_need test -f /usr/share/perihelion/mango/config.conf
+    unset -f _boot_need _boot_want
+    (( bad == 0 )) || die "the installed system would not reach the login screen (FAIL lines above)"
+    log "boot check: passed"
 }
