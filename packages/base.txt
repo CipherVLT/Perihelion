@@ -43,8 +43,16 @@ cava
 # system monitors like Mission Center expect
 lm_sensors
 nethogs
-# CPU microcode and firmware for Wi-Fi, Bluetooth and GPUs (laptops need it)
+# Firmware for Wi-Fi, Bluetooth, sound and AMD, Intel and NVIDIA GPUs: the
+# group's packages (amd-gpu-firmware, realtek-firmware, iwlwifi-*, ...)
 @hardware-support
+# What the group leaves out, and Fedora only recommends:
+#   linux-firmware: wired network cards (Realtek rtl_nic, Broadcom bnx2 and
+#     tigon, ...), older Wi-Fi and Bluetooth chips (Ralink, Atheros ath9k_htc
+#     and ath3k), and laptop amplifier and sound codecs
+#   amd-ucode-firmware: AMD CPU microcode
+linux-firmware
+amd-ucode-firmware
 # `dnf copr` and the other dnf5 plugins
 dnf5-plugins
 
@@ -65,6 +73,10 @@ pipewire
 pipewire-alsa
 pipewire-pulseaudio
 wireplumber
+# Perihelion Settings > System > Sound: pw-top, pw-metadata and pw-cli (the
+# Engine tab) and pw-play (the speaker test), and the test's two sounds
+pipewire-utils
+sound-theme-freedesktop
 
 # --- Graphics ----------------------------------------------------------------
 # 64-bit drivers, arch spelled out: gaming.txt also asks for the .i686

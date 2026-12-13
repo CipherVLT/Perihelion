@@ -16,7 +16,9 @@ pango
 pam
 rsms-inter-vf-fonts
 # Top bar: perihelionbar is built from source by build/install-perihelionbar.sh; these
-# are what it uses at runtime (font, SVG tray icons, volume via pactl;
+# are what it uses at runtime (font, SVG tray icons, volume and Settings'
+# Sound page via pactl; bluetoothctl for its Bluetooth page is in bluez, rfkill
+# in util-linux, both in base.txt's set;
 # nmcli for the network module comes with NetworkManager in base.txt)
 jetbrainsmono-nerd-fonts
 librsvg2
