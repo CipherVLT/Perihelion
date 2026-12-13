@@ -207,6 +207,12 @@ jobs:
             xorriso -osirrox on -indev "${ISO}" -extract "${path}" /tmp/check >/dev/null 2>&1
             test -s /tmp/check || { echo "missing on the ISO: ${path}" >&2; exit 1; }
           done
+          # Never the boot test's unattended, disk-erasing kickstart
+          xorriso -osirrox on -indev "${ISO}" -extract /perihelion.ks /tmp/ks >/dev/null 2>&1
+          if grep -qE '^(zerombr|clearpart|autopart|cmdline)' /tmp/ks; then
+            echo "this ISO carries the boot test's unattended kickstart" >&2; exit 1
+          fi
+          grep -qx 'xconfig --startxonboot' /tmp/ks
           for cfg in /EFI/BOOT/grub.cfg /boot/grub2/grub.cfg; do
             xorriso -osirrox on -indev "${ISO}" -extract "${cfg}" /tmp/grub.cfg >/dev/null 2>&1
             grep -q 'inst.ks=.*:/perihelion.ks' /tmp/grub.cfg

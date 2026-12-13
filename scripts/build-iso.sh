@@ -42,6 +42,12 @@ case "${flavor}" in
     *) err "--flavor must be mango"; exit 1 ;;
 esac
 [[ -n "${output_iso}" ]] || { usage >&2; exit 1; }
+# PERIHELION_KS_TEST=1 (scripts/boot-test.sh only) makes an ISO that erases
+# the disk without asking: it must be impossible to mistake for a real one.
+if [[ "${PERIHELION_KS_TEST:-}" == 1 && "$(basename "${output_iso}")" != *boottest* ]]; then
+    err "PERIHELION_KS_TEST=1 builds a disk-erasing test ISO; its name must contain 'boottest'"
+    exit 1
+fi
 (( download )) || [[ -n "${input_iso}" ]] || { err "give --input ISO or --download"; exit 1; }
 # No ISO with an uncredited wallpaper (or a placeholder credit).
 "$(dirname "${BASH_SOURCE[0]}")/check-credits.sh"
@@ -165,11 +171,13 @@ for grub_path in /EFI/BOOT/grub.cfg /boot/grub2/grub.cfg; do
     grub_cfg="${work_dir}/${grub_path//\//_}"
     xorriso -osirrox on -indev "${input_iso}" -extract "${grub_path}" "${grub_cfg}" >/dev/null 2>&1 || {
         err "could not read ${grub_path} from the input ISO"; exit 1; }
-    awk '
+    # PERIHELION_EXTRA_BOOT_ARGS: extra installer arguments (the boot test's
+    # serial console); empty for normal ISOs.
+    awk -v extra="${PERIHELION_EXTRA_BOOT_ARGS:+ ${PERIHELION_EXTRA_BOOT_ARGS}}" '
     /^[[:space:]]*linux(efi)?[[:space:]]/ {
         if (match($0, /inst\.stage2=[^[:space:]]+/)) {
             stage2 = substr($0, RSTART + 12, RLENGTH - 12)
-            if (index($0, "inst.ks=") == 0) $0 = $0 " inst.ks=" stage2 ":/perihelion.ks"
+            if (index($0, "inst.ks=") == 0) $0 = $0 " inst.ks=" stage2 ":/perihelion.ks" extra
         }
     }
     /^[[:space:]]*menuentry[[:space:]]/ { gsub(/Install Fedora/, "Install Perihelion"); gsub(/install Fedora/, "install Perihelion") }

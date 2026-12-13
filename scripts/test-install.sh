@@ -291,11 +291,102 @@ cpu_gpu_ok() { ! fastfetch --config /home/tester/.config/fastfetch/config.jsonc 
 check cpu_gpu_ok
 check perihelion-os-age
 check bash -n /etc/profile.d/perihelion-fastfetch.sh
-# Everything the login screen needs (Weston greeter + Qt Wayland + theme)
-check rpm -q sddm sddm-wayland-generic weston qt6-qtwayland qt6-qtdeclarative
-check test -x /usr/bin/weston
+# --- The login screen --------------------------------------------------------
+# What the installer itself checks last (build/lib.sh): default target,
+# SDDM enabled and owning tty1, Xorg + drivers, PAM, theme, session.
+check bash -c 'source "${PERIHELION_SRC}/build/lib.sh" && verify_boot_to_login'
+check rpm -q sddm sddm-wayland-generic weston qt6-qtwayland qt6-qtdeclarative \
+    xorg-x11-server-Xorg xorg-x11-drv-libinput xcb-util-cursor mesa-libEGL mesa-libgbm
 check grep -q '^Current=pixie' /etc/sddm.conf.d/10-perihelion.conf
+check grep -qx 'DefaultSession=perihelion.desktop' /etc/sddm.conf.d/10-perihelion.conf
+check grep -qx 'DisplayServer=x11' /etc/sddm.conf.d/15-perihelion-display-server.conf
 check test -f /usr/share/sddm/themes/pixie/Main.qml
+check grep -q 'Session=perihelion.desktop' /usr/libexec/perihelion-system-settings
+# The greeter itself, with the real Pixie theme, as SDDM starts it: on an X
+# server (Xvfb stands in for Xorg; same Qt X11 plugin and libraries), and on
+# Weston's kiosk shell (headless). It must keep running (timeout ends it)
+# without a missing QML module, platform plugin or component. A theme that
+# can't load leaves a login screen that never appears.
+greeter_bin=$(compgen -G '/usr/bin/sddm-greeter*' | head -n 1 || true)
+greeter_log=/tmp/greeter-test.log
+# greeter_run ENV...: runs the greeter in test mode as the tester for 12 s
+greeter_run() {
+    local rc
+    install -d -m 0700 -o tester -g tester /tmp/xdg-greeter
+    runuser -u tester -- env -i HOME=/home/tester PATH=/usr/bin:/bin XDG_RUNTIME_DIR=/tmp/xdg-greeter "$@" \
+        timeout 12 "${greeter_bin}" --test-mode --theme /usr/share/sddm/themes/pixie > "${greeter_log}" 2>&1
+    rc=$?
+    tail -n 15 "${greeter_log}" | sed 's/^/      /'
+    [[ ${rc} -eq 124 ]] || { echo "      greeter exited with ${rc} instead of running"; return 1; }
+    ! grep -qiE 'is not installed|could not load the qt platform plugin|failed to load component|is unavailable|no such file or directory.*\.qml' "${greeter_log}"
+}
+greeter_x11_ok() {
+    local xpid rc
+    [[ -n "${greeter_bin}" ]] || { echo "      no sddm-greeter"; return 1; }
+    dnf5 install -y -q --setopt=install_weak_deps=False xorg-x11-server-Xvfb >/dev/null || return 1
+    Xvfb :7 -screen 0 1920x1080x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
+    xpid=$!
+    sleep 2
+    greeter_run DISPLAY=:7 QT_QPA_PLATFORM=xcb
+    rc=$?
+    kill "${xpid}" 2>/dev/null; wait "${xpid}" 2>/dev/null
+    return "${rc}"
+}
+greeter_wayland_ok() {
+    local wpid rc
+    [[ -n "${greeter_bin}" ]] || return 1
+    install -d -m 0700 -o tester -g tester /tmp/xdg-greeter
+    runuser -u tester -- env -i HOME=/home/tester PATH=/usr/bin:/bin XDG_RUNTIME_DIR=/tmp/xdg-greeter \
+        weston --backend=headless --shell=kiosk --socket=wl-greeter --width=1920 --height=1080 >/tmp/weston.log 2>&1 &
+    wpid=$!
+    sleep 3
+    kill -0 "${wpid}" 2>/dev/null || { sed 's/^/      /' /tmp/weston.log | tail -n 20; return 1; }
+    greeter_run WAYLAND_DISPLAY=wl-greeter QT_QPA_PLATFORM=wayland QT_WAYLAND_SHELL_INTEGRATION=xdg-shell
+    rc=$?
+    kill "${wpid}" 2>/dev/null; wait "${wpid}" 2>/dev/null
+    return "${rc}"
+}
+check greeter_x11_ok
+if greeter_wayland_ok; then echo "  ok    greeter_wayland_ok"; else echo "  WARN  greeter_wayland_ok (the Weston fallback; not fatal)"; fi
+# The watchdog that keeps the machine from ending at a text console:
+# stand-ins for pgrep/systemctl/loginctl, a few seconds instead of a minute.
+watchdog_ok() {
+    local d=/tmp/wd rc
+    # wd_case GREETER_AT_START GREETER_AFTER_RESTART: runs the watchdog once
+    wd_case() {
+        rm -rf "${d}"; mkdir -p "${d}/bin" "${d}/conf" "${d}/issue" "${d}/state"
+        printf '#!/bin/sh\ncat "%s/greeter" 2>/dev/null\n' "${d}" > "${d}/bin/pgrep"
+        printf '#!/bin/sh\necho "$*" >> "%s/calls"\n[ "$*" = "restart sddm.service" ] && [ -n "%s" ] && echo %s > "%s/greeter"\nexit 0\n' \
+            "${d}" "$2" "$2" "${d}" > "${d}/bin/systemctl"
+        printf '#!/bin/sh\nexit 0\n' > "${d}/bin/loginctl"
+        printf '#!/bin/sh\necho log\n' > "${d}/bin/journalctl"
+        printf '#!/bin/sh\nexit 0\n' > "${d}/bin/chvt"
+        chmod 755 "${d}"/bin/*
+        [[ -z "$1" ]] || echo "$1" > "${d}/greeter"
+        PERIHELION_SDDM_CONF_D="${d}/conf" /usr/libexec/perihelion-greeter-mode x11
+        PATH="${d}/bin:${PATH}" PERIHELION_SDDM_CONF_D="${d}/conf" PERIHELION_GREETER_WAIT=4 PERIHELION_GREETER_STABLE=1 \
+            PERIHELION_GREETER_STATE="${d}/state" PERIHELION_ISSUE_DIR="${d}/issue" \
+            /usr/libexec/perihelion-greeter-watchdog > "${d}/out" 2>&1
+    }
+    mode() { PERIHELION_SDDM_CONF_D="${d}/conf" /usr/libexec/perihelion-greeter-mode; }
+    # The login screen is up: nothing changes
+    wd_case 111 "" || { cat "${d}/out"; return 1; }
+    [[ "$(mode)" == x11 && ! -e "${d}/calls" ]] || { echo "      up: changed something"; return 1; }
+    # Xorg fails, Weston works: switched to wayland and kept
+    wd_case "" 222 || { cat "${d}/out"; return 1; }
+    [[ "$(mode)" == wayland ]] && grep -qx 'restart sddm.service' "${d}/calls" ||
+        { echo "      fallback: not switched"; cat "${d}/out"; return 1; }
+    # Neither works: text login on tty1 with a note, x11 again for next boot
+    wd_case "" "" && { echo "      neither: reported success"; return 1; }
+    rc=0
+    [[ "$(mode)" == x11 ]] || rc=1
+    grep -qx 'stop sddm.service' "${d}/calls" && grep -qx 'start getty@tty1.service' "${d}/calls" || rc=1
+    grep -q 'login screen did not start' "${d}/issue/50-perihelion-login-screen.issue" || rc=1
+    (( rc == 0 )) || { echo "      neither: no text login"; cat "${d}/out" "${d}/calls"; }
+    rm -rf "${d}"
+    return "${rc}"
+}
+check watchdog_ok
 check test -x /usr/bin/perihelion-doctor
 # The default wallpaper: the image DEFAULT names, credited, on the login
 # screen, and every new user's own setting (the lock screen and the cards'
@@ -565,7 +656,7 @@ PY
         check grep -qx 'globinclude perihelion-colors.conf' /home/tester/.config/kitty/kitty.conf
         # Bar on top, pinned apps in their own dock at the bottom (app drawer first)
         dock_ok() {
-            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); a=d["appearance"]; m=d["modules"]; sys.exit(0 if a["position"]=="top" and not m["center"] and m["left"][0]["kind"]=="distro" and not any(b["command"] in ("perihelion-trash","appdrawer") for b in d["launchers"]) and not d["dock"]["enabled"] and d["dock"]["trash"] and d["dock"]["app_drawer"] and d["dock"]["media"] and d["bar"]["enabled"] and not any(e["kind"] in ("launchers","cpu","ram","disk","cpu_temp","pacman") for g in m.values() for e in g) else 1)' /home/tester/.config/perihelionbar/config.json &&
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); a=d["appearance"]; m=d["modules"]; sys.exit(0 if a["position"]=="top" and not m["center"] and m["left"][0]["kind"]=="distro" and not any(b["command"] in ("perihelion-trash","appdrawer") for b in d["launchers"]) and d["dock"]["enabled"] and d["dock"]["trash"] and d["dock"]["app_drawer"] and d["dock"]["media"] and d["bar"]["enabled"] and not any(e["kind"] in ("launchers","cpu","ram","disk","cpu_temp","pacman") for g in m.values() for e in g) else 1)' /home/tester/.config/perihelionbar/config.json &&
                 grep -q 'PERIHELIONBAR_DOCK=1 setsid -f perihelion-bar' /usr/bin/perihelion-bar-start
         }
         check dock_ok

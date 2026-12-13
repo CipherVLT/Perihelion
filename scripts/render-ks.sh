@@ -42,7 +42,18 @@ mkdir -p "$(dirname "${output}")"
     echo "%end"
     echo
     sed "s/@FLAVOR@/${flavor}/g" "${repo_dir}/kickstart/post.ks"
+    # CI's end-to-end boot test only (scripts/boot-test.sh): an unattended
+    # install that erases the disk. Never on a published ISO.
+    if [[ "${PERIHELION_KS_TEST:-}" == 1 ]]; then
+        echo
+        cat "${repo_dir}/kickstart/test/unattended.ks"
+    fi
 } > "${output}"
+# The test install also logs the kernel and the report to the serial port.
+if [[ "${PERIHELION_KS_TEST:-}" == 1 ]]; then
+    sed -i 's|^bootloader --location=mbr$|bootloader --location=mbr --append="console=tty0 console=ttyS0,115200"|' "${output}"
+    grep -q 'console=ttyS0' "${output}" || { echo "render-ks: could not add the serial console" >&2; exit 1; }
+fi
 
 # The same package may be listed twice across lists; that is harmless for
 # Anaconda but usually a mistake, so say so.

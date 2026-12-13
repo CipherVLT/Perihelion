@@ -1,0 +1,89 @@
+# ONLY for scripts/boot-test.sh (CI's end-to-end boot test). render-ks.sh
+# appends this when PERIHELION_KS_TEST=1, and build-iso.sh then refuses any
+# output name without "boottest": it erases the whole disk unattended, so it
+# must never be on a published ISO.
+cmdline
+lang en_US.UTF-8
+keyboard us
+timezone UTC --utc
+zerombr
+clearpart --all --initlabel
+autopart
+rootpw --lock
+user --name=tester --groups=wheel --password=perihelion-boot-test --plaintext
+poweroff
+
+# Report on the serial port whether the installed system reached the login
+# screen and then the Perihelion session, then power off.
+%post --erroronfail --log=/root/perihelion-boottest.log --interpreter=/usr/bin/bash
+set -euo pipefail
+install -d /usr/local/libexec
+cat > /usr/local/libexec/perihelion-boottest <<'SCRIPT'
+#!/usr/bin/env bash
+set -u
+out() { printf 'PERIHELION-BOOTTEST: %s\n' "$*"; }
+greeter_pid() { pgrep -u sddm -f sddm-greeter 2>/dev/null | head -n 1; }
+out "started $(date -u +%T), up $(cut -d' ' -f1 /proc/uptime)s"
+# 1. The login screen: a greeter that runs 20 s without being replaced.
+login=FAIL pid="" since=0
+for _ in $(seq 1 300); do
+    p=$(greeter_pid)
+    if [[ -n ${p} && ${p} == "${pid}" ]]; then
+        (( SECONDS - since >= 20 )) && { login=PASS; break; }
+    else
+        pid=${p} since=${SECONDS}
+    fi
+    sleep 1
+done
+out "default target: $(systemctl get-default)"
+out "sddm: $(systemctl is-active sddm.service)  getty@tty1: $(systemctl is-active getty@tty1.service)"
+out "greeter display server: $(/usr/libexec/perihelion-greeter-mode)"
+out "greeter: $(pgrep -a -u sddm -f sddm-greeter | head -n 1)"
+out "display servers: $(pgrep -a -x Xorg; pgrep -a -x weston)"
+systemctl --failed --no-legend --plain | sed 's/^/PERIHELION-BOOTTEST: failed unit: /'
+journalctl -b -u sddm.service -u perihelion-greeter-watchdog.service --no-pager -n 60 | sed 's/^/PERIHELION-BOOTTEST: | /'
+out "LOGIN SCREEN: ${login}"
+# 2. The session: log the test user in (SDDM autologin) and wait for Mango,
+#    the bar and the shell. A VM without 3D may not run Mango's renderer, so
+#    this is reported, and only the login screen decides the result.
+session=FAIL
+if [[ ${login} == PASS ]]; then
+    printf '[Autologin]\nUser=tester\nSession=perihelion.desktop\n' > /etc/sddm.conf.d/99-boottest.conf
+    systemctl restart sddm.service
+    for _ in $(seq 1 120); do
+        if pgrep -u tester -x mango >/dev/null && pgrep -u tester -x perihelion-bar >/dev/null &&
+            pgrep -u tester -f '^(\S*/)?perihelion-shell$' >/dev/null; then
+            session=PASS
+            break
+        fi
+        sleep 1
+    done
+    out "session processes: $(pgrep -a -u tester 'mango|perihelion|swaybg' | tr '\n' ';')"
+    tail -n 20 /home/tester/.config/perihelionbar-config/logs/perihelion-session-start/trace.log 2>/dev/null | sed 's/^/PERIHELION-BOOTTEST: session | /'
+    rm -f /etc/sddm.conf.d/99-boottest.conf
+fi
+out "SESSION: ${session}"
+out "RESULT: ${login}"
+sync
+systemctl poweroff
+SCRIPT
+chmod 0755 /usr/local/libexec/perihelion-boottest
+cat > /etc/systemd/system/perihelion-boottest.service <<'UNIT'
+[Unit]
+Description=Perihelion boot test report (test ISOs only)
+After=systemd-user-sessions.service
+
+[Service]
+# exec: no target waits for it; it polls for the login screen itself.
+Type=exec
+ExecStart=/usr/local/libexec/perihelion-boottest
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable perihelion-boottest.service
+restorecon -RF /usr/local/libexec /etc/systemd/system /etc/sddm.conf.d || true
+%end
