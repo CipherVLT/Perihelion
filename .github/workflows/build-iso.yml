@@ -1,7 +1,8 @@
 ---
 # Build the Perihelion installer ISOs on GitHub's servers.
 #
-# 1. check:   every package each flavor lists exists (Fedora, Terra)
+# 1. check:   every wallpaper is credited (no placeholder left), and every
+#             package each flavor lists exists (Fedora, Terra)
 # 2. release: on main, make sure the rolling "testing" pre-release exists
 # 3. build:   per flavor, in a fedora:45 container:
 #             - rehearse the install: install the flavor's packages exactly as
@@ -20,7 +21,8 @@
 # repo, and each ISO is ~1.2 GiB). Releases of a private repo are private.
 #
 # Pull requests run check + build to prove the change works, without
-# publishing anything. Personal-use wallpapers are never fetched here.
+# publishing or keeping anything: the ISO a pull request builds is thrown away
+# with its runner. Personal-use wallpapers are never fetched here.
 name: Build ISOs
 
 on:
@@ -39,6 +41,7 @@ on:
       - 'packages/**'
       - 'build/**'
       - 'system_files/**'
+      - 'branding/**'
       - 'scripts/**'
       - '.github/workflows/build-iso.yml'
   pull_request:
@@ -96,6 +99,8 @@ jobs:
         run: dnf5 install -y --setopt=install_weak_deps=False git-core
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Every wallpaper is credited (no placeholder left)
+        run: scripts/check-credits.sh
       - name: Check every listed package exists
         run: scripts/check-packages.sh "${{ matrix.flavor }}"
 
@@ -127,7 +132,8 @@ jobs:
 
           Verify a download with: \`sha256sum -c perihelion-mango-*.iso.sha256\`
 
-          Built without wallpapers (the login screen uses a plain background).
+          Artwork: credits in branding/wallpapers/CREDITS, installed as
+          /usr/share/backgrounds/perihelion/CREDITS.
           EOF
           )
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then

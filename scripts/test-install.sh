@@ -23,6 +23,9 @@ esac
     exit 1
 }
 
+# Wallpapers without a credit (or with a placeholder) stop it here.
+"${repo_dir}/scripts/check-credits.sh"
+
 releasever=$(rpm -E %fedora)
 ks=$(mktemp)
 "${repo_dir}/scripts/render-ks.sh" "${flavor}" "${ks}" >/dev/null
@@ -54,15 +57,6 @@ rm -rf /var/tmp/perihelion
 cp -a "${repo_dir}" /var/tmp/perihelion
 rm -rf /var/tmp/perihelion/.git /var/tmp/perihelion/out
 printf 'PERIHELION_COMMIT=%s\n' "${PERIHELION_COMMIT:-test}" > /var/tmp/perihelion/BUILD
-# Also exercise the local-build path with wallpapers (scripts/fetch-wallpapers.sh):
-# two stand-in 1x1 PNGs, the second marked as the default.
-if [[ "${PERIHELION_TEST_WALLPAPERS:-1}" == 1 ]]; then
-    for name in test-a.png test-b.png; do
-        printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82' \
-            > "/var/tmp/perihelion/branding/wallpapers/${name}"
-    done
-    echo test-b.png > /var/tmp/perihelion/branding/wallpapers/DEFAULT
-fi
 export PERIHELION_SRC=/var/tmp/perihelion PERIHELION_FLAVOR="${flavor}"
 bash "${PERIHELION_SRC}/build/common-post.sh"
 bash "${PERIHELION_SRC}/build/flavor-${flavor}.sh"
@@ -303,10 +297,42 @@ check test -x /usr/bin/weston
 check grep -q '^Current=pixie' /etc/sddm.conf.d/10-perihelion.conf
 check test -f /usr/share/sddm/themes/pixie/Main.qml
 check test -x /usr/bin/perihelion-doctor
-if [[ "${PERIHELION_TEST_WALLPAPERS:-1}" == 1 ]]; then
-    check test "$(readlink /usr/share/backgrounds/perihelion/default.png)" = test-b.png
-    check test -s /usr/share/sddm/themes/pixie/assets/background.png
-fi
+# The default wallpaper: the image DEFAULT names, credited, on the login
+# screen, and every new user's own setting (the lock screen and the cards'
+# glass read only that). Each image is linked into ~/Pictures/Wallpapers for
+# the app drawer, which also downloads into that folder: a real one, the
+# user's own.
+walls=/usr/share/backgrounds/perihelion
+wall_name=$(cat "${repo_dir}/branding/wallpapers/DEFAULT")
+check test "$(readlink "${walls}/default.png")" = "${wall_name}"
+check cmp "${repo_dir}/branding/wallpapers/${wall_name}" "${walls}/default.png"
+check cmp "${walls}/default.png" /usr/share/sddm/themes/pixie/assets/background.png
+check grep -qxF "[${wall_name}]" "${walls}/CREDITS"
+for h in /etc/skel /home/tester; do
+    check grep -qx "image ${walls}/default.png" "${h}/.config/perihelion/wallpaper"
+    check test "$(readlink "${h}/Pictures/Wallpapers/${wall_name}")" = "${walls}/${wall_name}"
+done
+check runuser -u tester -- test -w /home/tester/Pictures/Wallpapers -a -w /home/tester/.config/perihelion
+# Every format decoder the desktop uses must read it (swaybg, the theme, the
+# lock screen and the picker all go through GdkPixbuf).
+wall_decodes() { python3 -c 'import sys, gi; gi.require_version("GdkPixbuf", "2.0"); from gi.repository import GdkPixbuf; p = GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]); print("     ", p.get_width(), "x", p.get_height())' "${walls}/default.png"; }
+check wall_decodes
+# What Settings > Sound and Bluetooth run, and the speaker test's sounds
+check rpm -q pipewire-utils pulseaudio-utils wireplumber bluez util-linux sound-theme-freedesktop rtkit
+for tool in pw-top pw-metadata pw-cli pw-play pactl wpctl bluetoothctl rfkill; do
+    check command -v "${tool}"
+done
+for side in left right; do
+    check test -f "/usr/share/sounds/freedesktop/stereo/audio-channel-front-${side}.oga"
+done
+# Firmware other people's hardware needs: AMD graphics, Realtek wired network,
+# AMD CPU microcode, and Wi-Fi/Bluetooth from the hardware-support group
+check rpm -q linux-firmware amd-gpu-firmware amd-ucode-firmware intel-gpu-firmware nvidia-gpu-firmware \
+    realtek-firmware mt7xxx-firmware atheros-firmware brcmfmac-firmware iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlbluetooth-firmware
+has_firmware() { compgen -G "/usr/lib/firmware/$1/*" >/dev/null; }
+for d in amdgpu rtl_nic amd-ucode; do
+    check has_firmware "${d}"
+done
 case "${flavor}" in
     mango)
         check test -f /home/tester/.config/mango/config.conf
@@ -331,6 +357,9 @@ case "${flavor}" in
         check grep -q '"card_bg_opacity": 25' /home/tester/.config/perihelionbar/shell.json
         check test -x /usr/bin/perihelion-settings
         check ldd /usr/bin/perihelion-settings
+        # Built from a shell that has the Sound and Bluetooth pages
+        check grep -aq 'audio-channel-front-left.oga' /usr/bin/perihelion-settings
+        check grep -aq 'NoInputNoOutput' /usr/bin/perihelion-settings
         check grep -qx 'Name=Perihelion Settings' /usr/share/applications/perihelion-settings.desktop
         check grep -aq 'perihelion-settings' /usr/share/icons/hicolor/icon-theme.cache
         # The solar-gear Settings icon: PNGs at every size under the icon
@@ -441,6 +470,19 @@ PY
                 grep -q '^background ' /tmp/ttest/.config/kitty/perihelion-colors.conf
         }
         check theme_ok
+        # A first login's colors: the tester's seeded setting alone (no image
+        # named), as perihelion-wallpaper runs perihelion-theme at login. The
+        # shipped colors must give way to the wallpaper's.
+        first_colors_ok() {
+            local h=/tmp/firsttheme out
+            rm -rf "${h}" && mkdir -p "${h}" && cp -a /home/tester/.config "${h}/"
+            out=$(env -i HOME="${h}" PATH=/usr/bin:/bin LANG=C.UTF-8 PERIHELION_THEME_SANDBOX="${h}/sandbox.log" perihelion-theme 2>&1) || { echo "${out}"; return 1; }
+            echo "      ${out}"
+            [[ "${out}" != *"could not read"* ]] || return 1
+            ! cmp -s "${h}/.config/perihelionbar/matugen.json" /usr/share/perihelion/perihelionbar/matugen.json &&
+                grep -q '^focus_color=0x' "${h}/.config/mango/colors.conf"
+        }
+        check first_colors_ok
         # Shipped palettes (Event Horizon's themes) are installed and usable
         check test -f /usr/share/perihelion/palettes/NOTICE.md
         palettes_ok() {
