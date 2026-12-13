@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Makes sure a login screen comes up after boot (perihelion-greeter-watchdog
+# .service, started with SDDM).
+#
+# A login screen counts as up when SDDM's greeter process runs for a while
+# without being restarted, or when someone has already logged in. If it
+# isn't up after a minute, SDDM is restarted on the other display server
+# (Xorg <-> Weston, perihelion-greeter-mode) and that choice is kept when it
+# works. If neither works, SDDM is stopped and tty1 gets a text login again
+# with a note saying where the logs are, so the machine is never left at a
+# black screen. The first display server is restored for the next boot.
+#
+# Logs: journalctl -b -u perihelion-greeter-watchdog -u sddm
+#       /var/lib/perihelion/greeter/ (SDDM's log from each failed try)
+# Off: sudo touch /etc/perihelion/no-greeter-watchdog
+set -u
+
+wait_s=${PERIHELION_GREETER_WAIT:-60}
+stable_s=${PERIHELION_GREETER_STABLE:-10}
+state_dir=${PERIHELION_GREETER_STATE:-/var/lib/perihelion/greeter}
+issue_dir=${PERIHELION_ISSUE_DIR:-/etc/issue.d}
+mode_cmd=${PERIHELION_GREETER_MODE_CMD:-/usr/libexec/perihelion-greeter-mode}
+issue="${issue_dir}/50-perihelion-login-screen.issue"
+
+log() { printf 'perihelion-greeter-watchdog: %s\n' "$*"; }
+
+# Somebody is logged in (any login, graphical or text): nothing to rescue.
+user_logged_in() {
+    local s
+    for s in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{ print $1 }'); do
+        [[ "$(loginctl show-session "${s}" -p Class --value 2>/dev/null)" == user ]] && return 0
+    done
+    return 1
+}
+
+greeter_pid() {
+    pgrep -u sddm -f 'sddm-greeter' 2>/dev/null | head -n 1
+}
+
+# Waits up to wait_s for a greeter that keeps the same process for stable_s
+# (a crashing greeter is restarted by SDDM with a new one each time).
+login_screen_up() {
+    local deadline=$((SECONDS + wait_s)) pid="" since=0 p
+    while (( SECONDS < deadline )); do
+        user_logged_in && { log "a user is logged in"; return 0; }
+        p=$(greeter_pid)
+        if [[ -n "${p}" && "${p}" == "${pid}" ]]; then
+            (( SECONDS - since >= stable_s )) && return 0
+        else
+            pid=${p}
+            since=${SECONDS}
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+save_log() {
+    install -d -m 0700 "${state_dir}"
+    journalctl -b -u sddm.service --no-pager -n 200 > "${state_dir}/failed-$1.log" 2>&1 || true
+}
+
+first=$("${mode_cmd}")
+case "${first}" in
+    x11) second=wayland ;;
+    *) first=wayland; second=x11 ;;
+esac
+
+if login_screen_up; then
+    log "login screen is up (${first})"
+    rm -f "${issue}"
+    exit 0
+fi
+
+log "no login screen on ${first} after ${wait_s}s; restarting SDDM on ${second}"
+save_log "${first}"
+"${mode_cmd}" "${second}"
+systemctl reset-failed sddm.service >/dev/null 2>&1 || true
+systemctl restart sddm.service
+if login_screen_up; then
+    log "login screen is up on ${second}; keeping ${second} (sudo ${mode_cmd} ${first} switches back)"
+    rm -f "${issue}"
+    exit 0
+fi
+
+log "no login screen on ${second} either; giving tty1 a text login"
+save_log "${second}"
+"${mode_cmd}" "${first}"
+install -d "${issue_dir}"
+cat > "${issue}" <<EOT
+
+  Perihelion: the login screen did not start (tried Xorg and Weston).
+  Log in here; the desktop starts with:  exec perihelion-session
+  Logs: journalctl -b -u sddm   and   ${state_dir}/
+  Try again: sudo systemctl restart sddm
+
+EOT
+chmod 0644 "${issue}"
+systemctl stop sddm.service
+systemctl start getty@tty1.service
+chvt 1 >/dev/null 2>&1 || true
+exit 1

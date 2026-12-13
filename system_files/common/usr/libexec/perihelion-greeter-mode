@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# perihelion-greeter-mode [x11|wayland]
+# Which display server SDDM's login screen (the greeter) runs on. With no
+# argument, prints the current one. The Perihelion session itself is always
+# Wayland (Mango); this only picks what draws the login screen:
+#   x11      Xorg (the default; SDDM's most widely used path)
+#   wayland  Weston's kiosk shell
+# Takes effect the next time SDDM starts (reboot, or systemctl restart sddm).
+# perihelion-greeter-watchdog uses it to switch when a login screen fails.
+set -euo pipefail
+conf_d=${PERIHELION_SDDM_CONF_D:-/etc/sddm.conf.d}
+file="${conf_d}/15-perihelion-display-server.conf"
+case "${1:-}" in
+    "")
+        mode=$(sed -n 's/^DisplayServer=//p' "${file}" 2>/dev/null | tail -n 1)
+        echo "${mode:-x11}"
+        ;;
+    x11 | wayland)
+        install -d "${conf_d}"
+        tmp=$(mktemp "${conf_d}/.perihelion-display-server.XXXXXX")
+        printf '%s\n' \
+            '# Written by perihelion-greeter-mode: the display server of the login' \
+            '# screen (x11 or wayland). Change it with: sudo /usr/libexec/perihelion-greeter-mode wayland' \
+            '[General]' \
+            "DisplayServer=$1" > "${tmp}"
+        chmod 0644 "${tmp}"
+        mv -f "${tmp}" "${file}"
+        ;;
+    *)
+        echo "usage: $0 [x11|wayland]" >&2
+        exit 2
+        ;;
+esac

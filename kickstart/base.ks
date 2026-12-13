@@ -8,6 +8,9 @@
 
 network --bootproto=dhcp --activate
 firstboot --disable
+# Boot to the graphical login screen (graphical.target). %post sets it too
+# and build/lib.sh verify_boot_to_login checks it.
+xconfig --startxonboot
 firewall --enabled
 # SELinux stays at Fedora's default (enforcing).
 

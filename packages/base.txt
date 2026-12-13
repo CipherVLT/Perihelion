@@ -90,15 +90,36 @@ vulkan-loader.x86_64
 # X11 apps (Steam, most games)
 xorg-x11-server-Xwayland
 
-# --- Login screen: SDDM on a Wayland greeter + Pixie theme ---------------------
+# --- Login screen: SDDM + Pixie theme ------------------------------------------
+# Everything the login screen needs is listed here as a hard requirement:
+# with weak dependencies off, nothing it only "recommends" is installed.
+# build/lib.sh verify_boot_to_login fails the install if any piece is missing.
 sddm
-# The greeter runs on Weston (sddm-wayland-generic) and is a Qt 6 Wayland
-# client; with weak dependencies off, list both explicitly.
+qt6-qtdeclarative
+qt6-qtsvg
+# The greeter's display server: Xorg (the default, see build/common-post.sh).
+# modesetting (built into the server) drives every KMS GPU (AMD, Intel,
+# nouveau, virtio, and NVIDIA's driver with modeset=1); libinput does input.
+# Qt's X11 platform plugin needs libxcb-cursor at run time.
+xorg-x11-server-Xorg
+xorg-x11-drv-libinput
+xorg-x11-xauth
+xkeyboard-config
+xkbcomp
+xcb-util-cursor
+# The second choice the watchdog switches to (perihelion-greeter-watchdog):
+# Weston's kiosk shell, and Qt's Wayland platform plugin. sddm-wayland-generic
+# is also what satisfies sddm's sddm-greeter-displayserver requirement (the
+# sddm-x11 package would conflict with it; it holds no files we need).
 sddm-wayland-generic
 weston
 qt6-qtwayland
-qt6-qtdeclarative
-qt6-qtsvg
+# EGL and GBM, which Xorg's glamor, Weston and Mango all load, spelled out
+# (libglvnd only finds them through Mesa's vendor files)
+mesa-libEGL.x86_64
+mesa-libgbm.x86_64
+mesa-libGL.x86_64
+libglvnd-egl.x86_64
 
 # --- Desktop plumbing (shared by all compositors) -----------------------------
 xdg-desktop-portal
