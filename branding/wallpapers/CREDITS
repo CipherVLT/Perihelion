@@ -1,0 +1,11 @@
+# Credits for the images in this folder: one section per file name, with
+# Title, Artist and License (Note is optional). Installed next to the images,
+# as /usr/share/backgrounds/perihelion/CREDITS.
+#
+# scripts/check-credits.sh refuses to build an ISO, here and in CI, while an
+# image has no section, a field is empty, or a value still says PLACEHOLDER.
+
+[perihelion-ringed-planet.png]
+Title: Untitled
+Artist: Denis Istomin
+License: Commissioned for Perihelion Linux (2026). Under the commission agreement the commissioner may use the artwork freely. Distributed as part of Perihelion Linux with credit to the artist.

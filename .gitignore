@@ -3,9 +3,15 @@ out/
 .env
 .env.*
 
-# Wallpapers are fetched locally (scripts/fetch-wallpapers.sh), never committed
+# Only Perihelion's own artwork is committed (perihelion-*, credited in
+# CREDITS); anything else here, such as scripts/fetch-wallpapers.sh's
+# personal-use images, never is
 branding/wallpapers/*
 !branding/wallpapers/README.md
+!branding/wallpapers/CREDITS
+!branding/wallpapers/DEFAULT
+!branding/wallpapers/perihelion-*.png
+!branding/wallpapers/perihelion-*.jpg
 # Fetched in CI by scripts/fetch-wine.sh
 assets/wine/
 system_files/common/usr/local/bin/

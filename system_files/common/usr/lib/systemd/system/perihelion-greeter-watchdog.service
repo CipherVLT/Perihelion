@@ -1,0 +1,13 @@
+[Unit]
+Description=Perihelion: make sure the login screen comes up
+Documentation=file:///usr/libexec/perihelion-greeter-watchdog
+After=sddm.service systemd-logind.service
+ConditionPathExists=!/etc/perihelion/no-greeter-watchdog
+
+[Service]
+# exec, not oneshot: graphical.target must not wait for this check.
+Type=exec
+ExecStart=/usr/libexec/perihelion-greeter-watchdog
+
+[Install]
+WantedBy=graphical.target

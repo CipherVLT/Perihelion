@@ -101,7 +101,7 @@
     }
   ],
   "dock": {
-    "enabled": false,
+    "enabled": true,
     "icon_size": 40,
     "corner_radius": 40,
     "border": true,

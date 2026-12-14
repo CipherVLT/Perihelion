@@ -6,6 +6,11 @@
 log() { printf '[perihelion] %s\n' "$*"; }
 die() { printf '[perihelion] ERROR: %s\n' "$*" >&2; exit 1; }
 
+# Any command that fails under `set -e` names itself and its line in the
+# %post log (/root/perihelion-post.log), instead of a bare non-zero exit.
+set -E
+trap 'printf "[perihelion] ERROR: \"%s\" failed (exit %s) at %s:%s\n" "${BASH_COMMAND}" "$?" "${BASH_SOURCE[0]##*/}" "${LINENO}" >&2' ERR
+
 # apply_system_files FLAVOR [ROOT]
 # Copy a flavor's system_files tree onto / (or ROOT: a temp dir in
 # scripts/check-shell-files.sh).
@@ -78,6 +83,66 @@ seed_user_file() {
     done < <(regular_users)
 }
 
+# seed_user_link TARGET RELATIVE_PATH
+# seed_user_file for a symbolic link: RELATIVE_PATH in /etc/skel and in each
+# existing account points at TARGET. A file or link already there is kept.
+seed_user_link() {
+    local target=$1 rel=$2 skel="${PERIHELION_SKEL:-/etc/skel}" user home group d
+    install -d "$(dirname "${skel}/${rel}")"
+    ln -sfn "${target}" "${skel}/${rel}"
+    while read -r user; do
+        [[ -n "${user}" ]] || continue
+        home=$(getent passwd "${user}" | cut -d: -f6)
+        group=$(id -gn "${user}")
+        [[ -e "${home}/${rel}" || -L "${home}/${rel}" ]] && continue
+        d=$(dirname "${rel}")
+        install -d -o "${user}" -g "${group}" "${home}/${d}"
+        while [[ "${d}" != . && "${d}" != / ]]; do
+            chown "${user}:${group}" "${home}/${d}"
+            d=$(dirname "${d}")
+        done
+        ln -s "${target}" "${home}/${rel}"
+        chown -h "${user}:${group}" "${home}/${rel}"
+    done < <(regular_users)
+}
+
+# install_wallpapers [ROOT]
+# branding/wallpapers into /usr/share/backgrounds/perihelion, where
+# perihelion-wallpaper, perihelion-theme and the Super+Shift+W picker look:
+# the images, CREDITS, and default.png, a link to the one DEFAULT names.
+# Every user starts with that default written down as their wallpaper: the
+# lock screen and the desktop cards' glass read only the user's own setting.
+# It names default.png, not the image, so it follows a later default.
+# The app drawer lists (and downloads into) ~/Pictures/Wallpapers, so each
+# image gets a link in there; the folder itself stays the user's to write.
+install_wallpapers() {
+    local root=${1:-/} walls="${PERIHELION_SRC}/branding/wallpapers" name f setting
+    local dest=/usr/share/backgrounds/perihelion
+    root=${root%/}
+    install -d "${root}${dest}"
+    local files=()
+    for f in "${walls}"/*.png "${walls}"/*.jpg; do
+        [[ -f "${f}" ]] && files+=("${f}")
+    done
+    if (( ! ${#files[@]} )); then
+        log "wallpapers: none in branding/wallpapers; plain backgrounds"
+        return 0
+    fi
+    install -m644 "${files[@]}" "${root}${dest}/"
+    [[ ! -f "${walls}/CREDITS" ]] || install -m644 "${walls}/CREDITS" "${root}${dest}/CREDITS"
+    name=$(cat "${walls}/DEFAULT" 2>/dev/null || true)
+    [[ -n "${name}" && -f "${root}${dest}/${name}" ]] || die "DEFAULT wallpaper '${name}' not found"
+    ln -sfn "${name}" "${root}${dest}/default.png"
+    setting=$(mktemp)
+    printf 'image %s\n' "${dest}/default.png" > "${setting}"
+    seed_user_file "${setting}" .config/perihelion/wallpaper
+    rm -f "${setting}"
+    for f in "${files[@]}"; do
+        seed_user_link "${dest}/${f##*/}" "Pictures/Wallpapers/${f##*/}"
+    done
+    log "wallpapers: ${#files[@]} installed, default ${name}"
+}
+
 # install_shell_files SRC ROOT
 # Files the Mango flavor takes straight from the pinned perihelion-shell
 # checkout SRC, so the image keeps no second copy to fall behind. ROOT is /
@@ -125,4 +190,50 @@ retry() {
         sleep $((try * 15))
     done
     return 1
+}
+
+# verify_boot_to_login
+# The last step of %post (and of scripts/test-install.sh): the installed
+# system must boot to the SDDM login screen and offer the Perihelion
+# session. Every item is listed in the log; any FAIL stops the install with
+# an error on screen, instead of a system that boots to a text console.
+verify_boot_to_login() {
+    local bad=0 exec_line
+    _boot_need() { if "$@"; then log "  ok    $*"; else log "  FAIL  $*"; bad=1; fi; }
+    _boot_want() { if "$@"; then log "  ok    $*"; else log "  WARN  $* (only the Weston fallback needs it)"; fi; }
+    log "boot check: the installed system starts the login screen"
+    _boot_need test "$(systemctl get-default)" = graphical.target
+    _boot_need test "$(readlink -f /etc/systemd/system/display-manager.service)" = /usr/lib/systemd/system/sddm.service
+    _boot_need systemctl -q is-enabled sddm.service
+    _boot_need systemctl -q is-enabled perihelion-greeter-watchdog.service
+    _boot_need test -f /usr/lib/systemd/system/sddm.service.d/50-perihelion.conf
+    _boot_need grep -qx 'Conflicts=getty@tty1.service' /usr/lib/systemd/system/sddm.service.d/50-perihelion.conf
+    _boot_need test -x /usr/bin/sddm
+    _boot_need compgen -G '/usr/bin/sddm-greeter*'
+    _boot_need getent passwd sddm
+    _boot_need test -f /etc/pam.d/sddm
+    _boot_need test -f /etc/pam.d/sddm-greeter
+    _boot_need test -f /usr/lib64/security/pam_systemd.so
+    # The greeter's display server: Xorg with the modesetting (every KMS
+    # GPU) and libinput drivers, and Qt's X11 platform plugin.
+    _boot_need test "$(/usr/libexec/perihelion-greeter-mode)" = x11
+    _boot_need test -x /usr/bin/Xorg
+    _boot_need test -f /usr/lib64/xorg/modules/drivers/modesetting_drv.so
+    _boot_need test -f /usr/lib64/xorg/modules/input/libinput_drv.so
+    _boot_need compgen -G '/usr/lib64/qt6/plugins/platforms/libqxcb.so'
+    _boot_want test -x /usr/bin/weston
+    _boot_want compgen -G '/usr/lib64/weston/kiosk-shell.so'
+    _boot_want compgen -G '/usr/lib64/qt6/plugins/platforms/libqwayland*.so'
+    _boot_need test -f /usr/share/sddm/themes/pixie/Main.qml
+    _boot_need grep -qx 'Current=pixie' /etc/sddm.conf.d/10-perihelion.conf
+    # The session the login screen starts
+    _boot_need test -f /usr/share/wayland-sessions/perihelion.desktop
+    exec_line=$(sed -n 's/^Exec=//p' /usr/share/wayland-sessions/perihelion.desktop | head -n 1)
+    _boot_need test -x "${exec_line%% *}"
+    _boot_need test -x /usr/bin/mango
+    _boot_need test -x /usr/bin/perihelion-session-start
+    _boot_need test -f /usr/share/perihelion/mango/config.conf
+    unset -f _boot_need _boot_want
+    (( bad == 0 )) || die "the installed system would not reach the login screen (FAIL lines above)"
+    log "boot check: passed"
 }

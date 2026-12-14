@@ -226,7 +226,7 @@ For the visualizer filling the whole bar behind the modules, try
 
 **Super+I** opens Glance over your windows: a glass panel in the middle of the
 screen, the rest dimmed, with tabs along the top (**Overview**, **Media**,
-**Weather**) and a gear that opens Perihelion Settings. **Esc**, or a click
+**Weather**, **Apps**) and a gear that opens Perihelion Settings. **Esc**, or a click
 outside the panel, closes it; Super+I again does too.
 
 The Overview tab shows the desktop cards, drawn exactly as on the desktop:
@@ -234,7 +234,8 @@ Clock and Weather on the left, the Calendar in the middle (its arrows step
 through months), User and Media on the right (the media buttons work), and
 System along the bottom. Clicking the Weather card opens the Weather tab,
 and clicking the Media card anywhere but its buttons opens the Media tab.
-For now those two tabs say "Coming soon". Glance uses its own copies of the
+The Apps tab has the app drawer, the trash, the dock's pinned apps and the
+open ones. Glance uses its own copies of the
 cards, so it works with every desktop card switched off. It does need
 perihelion-shell running, which the clock card keeps on a fresh install.
 
@@ -245,8 +246,8 @@ The weather is the answer the bar and the desktop card already share.
 - **Settings:** *Appearance → Glance*: *Glance dashboard (Super+I)* turns it
   on or off, and *Opens on* picks the first page. In
   `~/.config/perihelionbar/shell.json` these are `"glance_enabled": true` and
-  `"glance_start_tab": "overview"` (or `"media"`, `"weather"`).
-- **From a script or another key:** `perihelion-shell glance [toggle|open|close] [overview|media|weather]`.
+  `"glance_start_tab": "overview"` (or `"media"`, `"weather"`, `"apps"`).
+- **From a script or another key:** `perihelion-shell glance [toggle|open|close] [overview|media|weather|apps]`.
 
 The dock and the Alt+W overview are unchanged.
 
@@ -348,14 +349,35 @@ README). After editing: `pkill -f '^(/usr/bin/)?perihelion-shell( |$)'; setsid -
 (the process name is cut to 15 characters, so `pkill -x` can't match it).
 
 Perihelion Settings's Bar pages also change the bar's colors, modules and
-launcher buttons. Perihelion hides its Mango and System pages, which would
-edit files Perihelion doesn't use.
+launcher buttons.
+
+## Sound and Bluetooth (Perihelion Settings > System)
+
+**Sound** has four tabs: *Devices* (output and input, volume, a speaker test,
+each card's profile), *Bluetooth Audio* (profile, codec, battery), *Apps* (each
+app's volume and device) and *Engine* (PipeWire's sample rate and quantum,
+latency and xruns while the tab is open). Engine changes last until PipeWire
+restarts; nothing is written to its configuration.
+`"sound": { "allow_over_amplification": true }` in `config.json` lets the
+sliders go up to 150%.
+
+**Bluetooth** turns the adapter on or off, scans, pairs, connects and forgets
+devices. A device that needs a PIN typed in (some keyboards) has to be paired
+with `bluetoothctl` in a terminal.
+
+`perihelion-settings --page Sound/Engine` and `--page Bluetooth` open them. Both
+cost nothing while closed.
 
 ## Colors from the wallpaper
 
 ```sh
 perihelion-wallpaper ~/Pictures/your-image.png   # or Super+Shift+W
 ```
+
+A new user starts with Perihelion's default artwork
+(`/usr/share/backgrounds/perihelion/default.png`; credits in `CREDITS` there),
+and the first login takes its colors from it. It is also linked in
+`~/Pictures/Wallpapers`, the folder the app drawer lists.
 
 The wallpaper is remembered across logins, and every change recolors the
 desktop to match it. `perihelion-theme` has two styles:

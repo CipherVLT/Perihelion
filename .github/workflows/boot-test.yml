@@ -1,0 +1,81 @@
+# End-to-end boot test: build a disk-erasing test ISO, install it in a
+# QEMU/KVM virtual machine with no one at the keyboard, boot the result and
+# fail unless it reaches the SDDM login screen (scripts/boot-test.sh).
+#
+# Slow (the installer downloads every package): about an hour. The test ISO
+# is never uploaded anywhere; it is deleted with the runner.
+name: Boot test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'kickstart/**'
+      - 'packages/**'
+      - 'build/**'
+      - 'system_files/**'
+      - 'scripts/build-iso.sh'
+      - 'scripts/render-ks.sh'
+      - 'scripts/boot-test.sh'
+      - '.github/workflows/boot-test.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    # x11: the shipped default. wayland: the login screen starts on Weston
+    # first, so this run also proves the watchdog's switch works.
+    name: Install and boot to the login screen (greeter tried first ${{ matrix.greeter }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        greeter: [x11, wayland]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: QEMU and KVM
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 qemu-utils
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Build the boottest ISO (Fedora 45 container)
+        env:
+          PERIHELION_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD":/src -w /src \
+            -e PERIHELION_KS_TEST=1 \
+            -e "PERIHELION_KS_TEST_GREETER=${{ matrix.greeter }}" \
+            -e "PERIHELION_EXTRA_BOOT_ARGS=console=ttyS0,115200 inst.text" \
+            -e PERIHELION_REQUIRE_SIGNED=1 \
+            -e "PERIHELION_COMMIT=${PERIHELION_COMMIT:0:7}" \
+            registry.fedoraproject.org/fedora:45 bash -c '
+              dnf5 install -y --setopt=install_weak_deps=False git-core xorriso rsync isomd5sum \
+                pykickstart curl gnupg2 fedora-gpg-keys xz &&
+              scripts/build-iso.sh --flavor mango --download --output out/perihelion-mango-boottest.iso'
+          sudo chown -R "$(id -u):$(id -g)" out
+          ls -lh out/
+      - name: Install, boot, check the login screen
+        run: scripts/boot-test.sh out/perihelion-mango-boottest.iso out/boot-test
+      - name: Serial logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: boot-test-serial-logs-${{ matrix.greeter }}
+          path: out/boot-test/*.log
+          retention-days: 14

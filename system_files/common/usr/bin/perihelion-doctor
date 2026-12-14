@@ -22,6 +22,15 @@ report() {
     command -v strata >/dev/null && ok "strata $(strata --version 2>/dev/null | head -n1)"
     [[ -f /usr/share/perihelion/perihelionbar.ref ]] && ok "Perihelion Shell $(cut -c1-7 /usr/share/perihelion/perihelionbar.ref) (built from source)"
 
+    section "Login screen"
+    [[ "$(systemctl get-default 2>/dev/null)" == graphical.target ]] && ok "boots to graphical.target" || bad "default target is $(systemctl get-default 2>/dev/null), not graphical.target"
+    systemctl -q is-enabled sddm.service 2>/dev/null && ok "sddm.service enabled" || bad "sddm.service is not enabled"
+    systemctl -q is-active sddm.service 2>/dev/null && ok "sddm.service running" || bad "sddm.service is not running (journalctl -b -u sddm)"
+    [[ -x /usr/libexec/perihelion-greeter-mode ]] && ok "greeter display server: $(/usr/libexec/perihelion-greeter-mode)"
+    if [[ -e /etc/issue.d/50-perihelion-login-screen.issue ]]; then
+        bad "the last boot fell back to a text login (journalctl -b -u perihelion-greeter-watchdog; /var/lib/perihelion/greeter/)"
+    fi
+
     if command -v mango >/dev/null; then
         section "Mango config"
         cfg="${XDG_CONFIG_HOME:-${HOME}/.config}/mango/config.conf"

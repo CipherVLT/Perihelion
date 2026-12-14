@@ -47,24 +47,14 @@ else
 fi
 
 # --- Wallpapers -----------------------------------------------------------------
-# Present only if scripts/fetch-wallpapers.sh ran before the ISO was built
-# (they are personal-use artwork and never committed). Without them the login
-# screen keeps the theme's background color and desktops start plain.
-install -d /usr/share/backgrounds/perihelion /usr/share/perihelion
-walls="${PERIHELION_SRC}/branding/wallpapers"
+# branding/wallpapers: Perihelion's artwork, credited in CREDITS, and the
+# default named in DEFAULT (lib.sh: install_wallpapers). With no image there,
+# the login screen keeps the theme's background color and desktops start plain.
+install -d /usr/share/perihelion
+install_wallpapers
 wall_default=
-shopt -s nullglob
-wall_files=("${walls}"/*.png "${walls}"/*.jpg)
-shopt -u nullglob
-if (( ${#wall_files[@]} )); then
-    install -m644 "${wall_files[@]}" /usr/share/backgrounds/perihelion/
-    name=$(cat "${walls}/DEFAULT" 2>/dev/null || basename "${wall_files[0]}")
-    [[ -f "/usr/share/backgrounds/perihelion/${name}" ]] || die "DEFAULT wallpaper ${name} not found"
-    ln -sfn "${name}" /usr/share/backgrounds/perihelion/default.png
+if [[ -f /usr/share/backgrounds/perihelion/default.png ]]; then
     wall_default=/usr/share/backgrounds/perihelion/default.png
-    log "common: wallpapers installed, default ${name}"
-else
-    log "common: no wallpapers in branding/wallpapers; plain backgrounds"
 fi
 
 # --- Login screen: SDDM + Pixie -----------------------------------------------------
@@ -83,11 +73,19 @@ greeter_dir=/usr/local/share/perihelion/greeter
 install -d -m 2775 -g wheel "${greeter_dir}"
 ln -sfn "${greeter_dir}/theme.conf.user" "${theme}/theme.conf.user"
 install -d /etc/sddm.conf.d
-cat > /etc/sddm.conf.d/10-perihelion.conf <<'EOF'
+# The greeter (only the login screen) runs on Xorg by default. SDDM on X11 is
+# the upstream default and the most widely used path; the Weston (Wayland)
+# greeter left installs at a text console on real hardware. The Perihelion
+# session itself is Wayland (Mango) either way. Weston stays installed as
+# the automatic second choice: perihelion-greeter-watchdog switches to it
+# if no login screen comes up on Xorg (and back), see
+# /usr/libexec/perihelion-greeter-watchdog.
+cat > /etc/sddm.conf.d/10-perihelion.conf <<'EOF2'
 [General]
-# The greeter runs on its own small Wayland compositor (Weston), so the
-# login screen needs no X server.
-DisplayServer=wayland
+# The session the login screen offers first (also /var/lib/sddm/state.conf)
+DefaultSession=perihelion.desktop
+# Qt's Wayland client in the greeter, when it runs on Weston
+GreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=xdg-shell
 
 [Theme]
 Current=pixie
@@ -98,8 +96,27 @@ CursorSize=24
 [Users]
 MinimumUid=1000
 MaximumUid=60000
-EOF
-systemctl enable sddm.service
+
+[Wayland]
+# Spelled out rather than left to SDDM's built-in default, which has
+# changed between releases (fullscreen-shell, then kiosk).
+CompositorCommand=weston --shell=kiosk
+EOF2
+# Which display server the greeter uses: x11 (default) or wayland. Written
+# here and only ever rewritten by perihelion-greeter-mode.
+chmod 0755 /usr/libexec/perihelion-greeter-mode /usr/libexec/perihelion-greeter-watchdog
+/usr/libexec/perihelion-greeter-mode x11
+
+# Boot to the login screen: SDDM is the display manager, graphical.target
+# the default, and no other display manager is enabled. SDDM takes tty1
+# (its unit and our drop-in conflict with getty@tty1.service); if the
+# login screen still doesn't come up, the watchdog tries the other display
+# server, and only then gives tty1 back to a text login with a note.
+for dm in gdm lightdm lxdm xdm greetd ly; do
+    systemctl disable "${dm}.service" >/dev/null 2>&1 || true
+done
+systemctl enable --force sddm.service
+systemctl enable perihelion-greeter-watchdog.service
 systemctl set-default graphical.target
 
 # --- Strata: file manager, "Show in folder", Open/Save dialogs, Trash -------------

@@ -23,6 +23,9 @@ esac
     exit 1
 }
 
+# Wallpapers without a credit (or with a placeholder) stop it here.
+"${repo_dir}/scripts/check-credits.sh"
+
 releasever=$(rpm -E %fedora)
 ks=$(mktemp)
 "${repo_dir}/scripts/render-ks.sh" "${flavor}" "${ks}" >/dev/null
@@ -54,15 +57,6 @@ rm -rf /var/tmp/perihelion
 cp -a "${repo_dir}" /var/tmp/perihelion
 rm -rf /var/tmp/perihelion/.git /var/tmp/perihelion/out
 printf 'PERIHELION_COMMIT=%s\n' "${PERIHELION_COMMIT:-test}" > /var/tmp/perihelion/BUILD
-# Also exercise the local-build path with wallpapers (scripts/fetch-wallpapers.sh):
-# two stand-in 1x1 PNGs, the second marked as the default.
-if [[ "${PERIHELION_TEST_WALLPAPERS:-1}" == 1 ]]; then
-    for name in test-a.png test-b.png; do
-        printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82' \
-            > "/var/tmp/perihelion/branding/wallpapers/${name}"
-    done
-    echo test-b.png > /var/tmp/perihelion/branding/wallpapers/DEFAULT
-fi
 export PERIHELION_SRC=/var/tmp/perihelion PERIHELION_FLAVOR="${flavor}"
 bash "${PERIHELION_SRC}/build/common-post.sh"
 bash "${PERIHELION_SRC}/build/flavor-${flavor}.sh"
@@ -297,16 +291,139 @@ cpu_gpu_ok() { ! fastfetch --config /home/tester/.config/fastfetch/config.jsonc 
 check cpu_gpu_ok
 check perihelion-os-age
 check bash -n /etc/profile.d/perihelion-fastfetch.sh
-# Everything the login screen needs (Weston greeter + Qt Wayland + theme)
-check rpm -q sddm sddm-wayland-generic weston qt6-qtwayland qt6-qtdeclarative
-check test -x /usr/bin/weston
+# --- The login screen --------------------------------------------------------
+# What the installer itself checks last (build/lib.sh): default target,
+# SDDM enabled and owning tty1, Xorg + drivers, PAM, theme, session.
+check bash -c 'source "${PERIHELION_SRC}/build/lib.sh" && verify_boot_to_login'
+check rpm -q sddm sddm-wayland-generic weston qt6-qtwayland qt6-qtdeclarative \
+    xorg-x11-server-Xorg xorg-x11-drv-libinput xcb-util-cursor mesa-libEGL mesa-libgbm
 check grep -q '^Current=pixie' /etc/sddm.conf.d/10-perihelion.conf
+check grep -qx 'DefaultSession=perihelion.desktop' /etc/sddm.conf.d/10-perihelion.conf
+check grep -qx 'DisplayServer=x11' /etc/sddm.conf.d/15-perihelion-display-server.conf
 check test -f /usr/share/sddm/themes/pixie/Main.qml
+check grep -q 'Session=perihelion.desktop' /usr/libexec/perihelion-system-settings
+# The greeter itself, with the real Pixie theme, as SDDM starts it: on an X
+# server (Xvfb stands in for Xorg; same Qt X11 plugin and libraries), and on
+# Weston's kiosk shell (headless). It must keep running (timeout ends it)
+# without a missing QML module, platform plugin or component. A theme that
+# can't load leaves a login screen that never appears.
+greeter_bin=$(compgen -G '/usr/bin/sddm-greeter*' | head -n 1 || true)
+greeter_log=/tmp/greeter-test.log
+# greeter_run ENV...: runs the greeter in test mode as the tester for 12 s
+greeter_run() {
+    local rc
+    install -d -m 0700 -o tester -g tester /tmp/xdg-greeter
+    runuser -u tester -- env -i HOME=/home/tester PATH=/usr/bin:/bin XDG_RUNTIME_DIR=/tmp/xdg-greeter "$@" \
+        timeout 12 "${greeter_bin}" --test-mode --theme /usr/share/sddm/themes/pixie > "${greeter_log}" 2>&1
+    rc=$?
+    tail -n 15 "${greeter_log}" | sed 's/^/      /'
+    [[ ${rc} -eq 124 ]] || { echo "      greeter exited with ${rc} instead of running"; return 1; }
+    ! grep -qiE 'is not installed|could not load the qt platform plugin|failed to load component|is unavailable|no such file or directory.*\.qml' "${greeter_log}"
+}
+greeter_x11_ok() {
+    local xpid rc
+    [[ -n "${greeter_bin}" ]] || { echo "      no sddm-greeter"; return 1; }
+    dnf5 install -y -q --setopt=install_weak_deps=False xorg-x11-server-Xvfb >/dev/null || return 1
+    Xvfb :7 -screen 0 1920x1080x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
+    xpid=$!
+    sleep 2
+    greeter_run DISPLAY=:7 QT_QPA_PLATFORM=xcb
+    rc=$?
+    kill "${xpid}" 2>/dev/null; wait "${xpid}" 2>/dev/null
+    return "${rc}"
+}
+greeter_wayland_ok() {
+    local wpid rc
+    [[ -n "${greeter_bin}" ]] || return 1
+    install -d -m 0700 -o tester -g tester /tmp/xdg-greeter
+    runuser -u tester -- env -i HOME=/home/tester PATH=/usr/bin:/bin XDG_RUNTIME_DIR=/tmp/xdg-greeter \
+        weston --backend=headless --shell=kiosk --socket=wl-greeter --width=1920 --height=1080 >/tmp/weston.log 2>&1 &
+    wpid=$!
+    sleep 3
+    kill -0 "${wpid}" 2>/dev/null || { sed 's/^/      /' /tmp/weston.log | tail -n 20; return 1; }
+    greeter_run WAYLAND_DISPLAY=wl-greeter QT_QPA_PLATFORM=wayland QT_WAYLAND_SHELL_INTEGRATION=xdg-shell
+    rc=$?
+    kill "${wpid}" 2>/dev/null; wait "${wpid}" 2>/dev/null
+    return "${rc}"
+}
+check greeter_x11_ok
+if greeter_wayland_ok; then echo "  ok    greeter_wayland_ok"; else echo "  WARN  greeter_wayland_ok (the Weston fallback; not fatal)"; fi
+# The watchdog that keeps the machine from ending at a text console:
+# stand-ins for pgrep/systemctl/loginctl, a few seconds instead of a minute.
+watchdog_ok() {
+    local d=/tmp/wd rc
+    # wd_case GREETER_AT_START GREETER_AFTER_RESTART: runs the watchdog once
+    wd_case() {
+        rm -rf "${d}"; mkdir -p "${d}/bin" "${d}/conf" "${d}/issue" "${d}/state"
+        printf '#!/bin/sh\ncat "%s/greeter" 2>/dev/null\n' "${d}" > "${d}/bin/pgrep"
+        printf '#!/bin/sh\necho "$*" >> "%s/calls"\n[ "$*" = "restart sddm.service" ] && [ -n "%s" ] && echo %s > "%s/greeter"\nexit 0\n' \
+            "${d}" "$2" "$2" "${d}" > "${d}/bin/systemctl"
+        printf '#!/bin/sh\nexit 0\n' > "${d}/bin/loginctl"
+        printf '#!/bin/sh\necho log\n' > "${d}/bin/journalctl"
+        printf '#!/bin/sh\nexit 0\n' > "${d}/bin/chvt"
+        chmod 755 "${d}"/bin/*
+        [[ -z "$1" ]] || echo "$1" > "${d}/greeter"
+        PERIHELION_SDDM_CONF_D="${d}/conf" /usr/libexec/perihelion-greeter-mode x11
+        PATH="${d}/bin:${PATH}" PERIHELION_SDDM_CONF_D="${d}/conf" PERIHELION_GREETER_WAIT=4 PERIHELION_GREETER_STABLE=1 \
+            PERIHELION_GREETER_STATE="${d}/state" PERIHELION_ISSUE_DIR="${d}/issue" \
+            /usr/libexec/perihelion-greeter-watchdog > "${d}/out" 2>&1
+    }
+    mode() { PERIHELION_SDDM_CONF_D="${d}/conf" /usr/libexec/perihelion-greeter-mode; }
+    # The login screen is up: nothing changes
+    wd_case 111 "" || { cat "${d}/out"; return 1; }
+    [[ "$(mode)" == x11 && ! -e "${d}/calls" ]] || { echo "      up: changed something"; return 1; }
+    # Xorg fails, Weston works: switched to wayland and kept
+    wd_case "" 222 || { cat "${d}/out"; return 1; }
+    [[ "$(mode)" == wayland ]] && grep -qx 'restart sddm.service' "${d}/calls" ||
+        { echo "      fallback: not switched"; cat "${d}/out"; return 1; }
+    # Neither works: text login on tty1 with a note, x11 again for next boot
+    wd_case "" "" && { echo "      neither: reported success"; return 1; }
+    rc=0
+    [[ "$(mode)" == x11 ]] || rc=1
+    grep -qx 'stop sddm.service' "${d}/calls" && grep -qx 'start getty@tty1.service' "${d}/calls" || rc=1
+    grep -q 'login screen did not start' "${d}/issue/50-perihelion-login-screen.issue" || rc=1
+    (( rc == 0 )) || { echo "      neither: no text login"; cat "${d}/out" "${d}/calls"; }
+    rm -rf "${d}"
+    return "${rc}"
+}
+check watchdog_ok
 check test -x /usr/bin/perihelion-doctor
-if [[ "${PERIHELION_TEST_WALLPAPERS:-1}" == 1 ]]; then
-    check test "$(readlink /usr/share/backgrounds/perihelion/default.png)" = test-b.png
-    check test -s /usr/share/sddm/themes/pixie/assets/background.png
-fi
+# The default wallpaper: the image DEFAULT names, credited, on the login
+# screen, and every new user's own setting (the lock screen and the cards'
+# glass read only that). Each image is linked into ~/Pictures/Wallpapers for
+# the app drawer, which also downloads into that folder: a real one, the
+# user's own.
+walls=/usr/share/backgrounds/perihelion
+wall_name=$(cat "${repo_dir}/branding/wallpapers/DEFAULT")
+check test "$(readlink "${walls}/default.png")" = "${wall_name}"
+check cmp "${repo_dir}/branding/wallpapers/${wall_name}" "${walls}/default.png"
+check cmp "${walls}/default.png" /usr/share/sddm/themes/pixie/assets/background.png
+check grep -qxF "[${wall_name}]" "${walls}/CREDITS"
+for h in /etc/skel /home/tester; do
+    check grep -qx "image ${walls}/default.png" "${h}/.config/perihelion/wallpaper"
+    check test "$(readlink "${h}/Pictures/Wallpapers/${wall_name}")" = "${walls}/${wall_name}"
+done
+check runuser -u tester -- test -w /home/tester/Pictures/Wallpapers -a -w /home/tester/.config/perihelion
+# Every format decoder the desktop uses must read it (swaybg, the theme, the
+# lock screen and the picker all go through GdkPixbuf).
+wall_decodes() { python3 -c 'import sys, gi; gi.require_version("GdkPixbuf", "2.0"); from gi.repository import GdkPixbuf; p = GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]); print("     ", p.get_width(), "x", p.get_height())' "${walls}/default.png"; }
+check wall_decodes
+# What Settings > Sound and Bluetooth run, and the speaker test's sounds
+check rpm -q pipewire-utils pulseaudio-utils wireplumber bluez util-linux sound-theme-freedesktop rtkit
+for tool in pw-top pw-metadata pw-cli pw-play pactl wpctl bluetoothctl rfkill; do
+    check command -v "${tool}"
+done
+for side in left right; do
+    check test -f "/usr/share/sounds/freedesktop/stereo/audio-channel-front-${side}.oga"
+done
+# Firmware other people's hardware needs: AMD graphics, Realtek wired network,
+# AMD and Intel CPU microcode, and Wi-Fi/Bluetooth from the hardware-support group
+check rpm -q linux-firmware amd-gpu-firmware amd-ucode-firmware microcode_ctl intel-gpu-firmware nvidia-gpu-firmware \
+    realtek-firmware mt7xxx-firmware atheros-firmware brcmfmac-firmware iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlbluetooth-firmware
+has_firmware() { compgen -G "/usr/lib/firmware/$1/*" >/dev/null; }
+for d in amdgpu rtl_nic amd-ucode intel-ucode; do
+    check has_firmware "${d}"
+done
 case "${flavor}" in
     mango)
         check test -f /home/tester/.config/mango/config.conf
@@ -331,6 +448,9 @@ case "${flavor}" in
         check grep -q '"card_bg_opacity": 25' /home/tester/.config/perihelionbar/shell.json
         check test -x /usr/bin/perihelion-settings
         check ldd /usr/bin/perihelion-settings
+        # Built from a shell that has the Sound and Bluetooth pages
+        check grep -aq 'audio-channel-front-left.oga' /usr/bin/perihelion-settings
+        check grep -aq 'NoInputNoOutput' /usr/bin/perihelion-settings
         check grep -qx 'Name=Perihelion Settings' /usr/share/applications/perihelion-settings.desktop
         check grep -aq 'perihelion-settings' /usr/share/icons/hicolor/icon-theme.cache
         # The solar-gear Settings icon: PNGs at every size under the icon
@@ -441,6 +561,19 @@ PY
                 grep -q '^background ' /tmp/ttest/.config/kitty/perihelion-colors.conf
         }
         check theme_ok
+        # A first login's colors: the tester's seeded setting alone (no image
+        # named), as perihelion-wallpaper runs perihelion-theme at login. The
+        # shipped colors must give way to the wallpaper's.
+        first_colors_ok() {
+            local h=/tmp/firsttheme out
+            rm -rf "${h}" && mkdir -p "${h}" && cp -a /home/tester/.config "${h}/"
+            out=$(env -i HOME="${h}" PATH=/usr/bin:/bin LANG=C.UTF-8 PERIHELION_THEME_SANDBOX="${h}/sandbox.log" perihelion-theme 2>&1) || { echo "${out}"; return 1; }
+            echo "      ${out}"
+            [[ "${out}" != *"could not read"* ]] || return 1
+            ! cmp -s "${h}/.config/perihelionbar/matugen.json" /usr/share/perihelion/perihelionbar/matugen.json &&
+                grep -q '^focus_color=0x' "${h}/.config/mango/colors.conf"
+        }
+        check first_colors_ok
         # Shipped palettes (Event Horizon's themes) are installed and usable
         check test -f /usr/share/perihelion/palettes/NOTICE.md
         palettes_ok() {
@@ -523,7 +656,7 @@ PY
         check grep -qx 'globinclude perihelion-colors.conf' /home/tester/.config/kitty/kitty.conf
         # Bar on top, pinned apps in their own dock at the bottom (app drawer first)
         dock_ok() {
-            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); a=d["appearance"]; m=d["modules"]; sys.exit(0 if a["position"]=="top" and not m["center"] and m["left"][0]["kind"]=="distro" and not any(b["command"] in ("perihelion-trash","appdrawer") for b in d["launchers"]) and not d["dock"]["enabled"] and d["dock"]["trash"] and d["dock"]["app_drawer"] and d["dock"]["media"] and d["bar"]["enabled"] and not any(e["kind"] in ("launchers","cpu","ram","disk","cpu_temp","pacman") for g in m.values() for e in g) else 1)' /home/tester/.config/perihelionbar/config.json &&
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); a=d["appearance"]; m=d["modules"]; sys.exit(0 if a["position"]=="top" and not m["center"] and m["left"][0]["kind"]=="distro" and not any(b["command"] in ("perihelion-trash","appdrawer") for b in d["launchers"]) and d["dock"]["enabled"] and d["dock"]["trash"] and d["dock"]["app_drawer"] and d["dock"]["media"] and d["bar"]["enabled"] and not any(e["kind"] in ("launchers","cpu","ram","disk","cpu_temp","pacman") for g in m.values() for e in g) else 1)' /home/tester/.config/perihelionbar/config.json &&
                 grep -q 'PERIHELIONBAR_DOCK=1 setsid -f perihelion-bar' /usr/bin/perihelion-bar-start
         }
         check dock_ok

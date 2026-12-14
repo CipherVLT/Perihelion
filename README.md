@@ -26,7 +26,7 @@ on real hardware yet.
 
 ## What it includes
 
-- **Login:** SDDM on a Wayland greeter, Pixie theme
+- **Login:** SDDM with the Pixie theme (the login screen runs on Xorg, falling back to Weston on its own; the desktop session is Wayland)
 - **Terminal:** kitty. **Browser:** Firefox. **Launcher:** fuzzel, opened by `perihelion-launcher` so its icons follow the icon theme you pick (same as the dock and app drawer)
 - **Files:** [Strata](https://github.com/lgse/strata), wired in as the file manager everywhere:
   folders opened from any app, "Show in folder" / "Open containing folder" in Firefox
@@ -101,6 +101,19 @@ keep the glass.
 The Honkers Railway Launcher is always glass; add your own apps with a
 window rule (examples in Mango's config).
 
+## If the login screen doesn't appear
+
+The installed system boots to the SDDM login screen. Two safety nets stand
+behind it: SDDM restarts a greeter that crashes, and
+`perihelion-greeter-watchdog` checks that a login screen actually appeared.
+If none is up a minute after boot, it restarts SDDM on the other display
+server (Xorg, then Weston's kiosk shell) and keeps that choice when it works.
+If neither works, tty1 gets a text login again with a note on screen: log
+in there, run `exec perihelion-session` for the desktop, and see
+`journalctl -b -u sddm` and `/var/lib/perihelion/greeter/`.
+`sudo /usr/libexec/perihelion-greeter-mode wayland` (or `x11`) picks the
+login screen's display server by hand.
+
 ## Mango: first login
 
 Pick **Perihelion (MangoWM)** on the login screen (it is preselected). The first
@@ -139,6 +152,10 @@ session doesn't, so it starts without the bar and dock. Super is the Windows key
   [docs/perihelionbar.md](docs/perihelionbar.md), also at `/usr/share/doc/perihelion/perihelionbar.md`.
   Launcher: `~/.config/fuzzel/fuzzel.ini`.
 - Wallpaper: `perihelion-wallpaper ~/Pictures/some-image.png` (remembered).
+  You start with Perihelion's own artwork
+  ([credits](branding/wallpapers/CREDITS), also in
+  `/usr/share/backgrounds/perihelion/CREDITS`); it is also linked in
+  `~/Pictures/Wallpapers`, where the app drawer's Wallpapers tab finds it.
 - Something wrong? Run `perihelion-doctor` in a terminal: it checks the
   config, lists missing programs and shows this boot's errors.
   `perihelion-doctor --save` writes it to `~/perihelion-doctor.txt` to share.
@@ -152,7 +169,7 @@ kickstart/post.ks          the %post steps (copy repo in, run build/*.sh)
 packages/*.txt             package lists, one name per line
 build/                     scripts run inside the new system during install
 system_files/<tree>/       files copied onto / (common, mango)
-branding/wallpapers/       default wallpapers
+branding/wallpapers/       Perihelion's artwork, its CREDITS, and which one is the DEFAULT
 scripts/                   render-ks.sh, build-iso.sh, check-packages.sh (run on your machine)
 ```
 
@@ -177,8 +194,8 @@ The recipe (config, keybinds, package lists) is fixed when the ISO is built.
 The packages themselves (Mango, Firefox, gamescope, ...) download during
 installation, so they are always the newest versions in Fedora and Terra.
 
-These builds have no wallpapers (plain login background). Pull requests run
-the same checks and build, but publish nothing.
+Pull requests run the same checks and build, but publish nothing and keep no
+ISO. A push to `main` replaces the ISO on the release.
 
 ## Build an ISO yourself
 
@@ -192,7 +209,10 @@ sudo dnf install xorriso rsync isomd5sum pykickstart
 podman run --rm -v "$PWD":/src:Z -w /src registry.fedoraproject.org/fedora:45 \
     scripts/check-packages.sh all
 
-# 2. Optional, personal builds only: the Kurzgesagt black-hole wallpapers
+# 2. Wine and winetricks, which the ISO carries (CI fetches them the same way)
+scripts/fetch-wine.sh
+
+#    Optional, personal builds only: the Kurzgesagt black-hole wallpapers
 #    (free for personal use, so never committed; see NOTICE)
 scripts/fetch-wallpapers.sh
 
@@ -221,7 +241,8 @@ then Monitors, rules, Autostart and Environment). X11-only apps run through
 XWayland, which Mango always has on; OpenGL holds the NVIDIA switches
 (anti-flicker is explicit sync, plus a software cursor). **System**: Network
 (Wi-Fi status and VPN: connect, disconnect, import a WireGuard `.conf` or
-OpenVPN `.ovpn`, live throughput), Boot and Login.
+OpenVPN `.ovpn`, live throughput), Sound (devices, Bluetooth audio, apps and
+PipeWire's engine), Bluetooth (scan, pair, connect), Boot, Updates and Login.
 `perihelion-settings --page XWayland` opens on a page.
 
 The bar and desktop are [Perihelion Shell](https://github.com/CipherVLT/perihelion-shell) (GPL-3.0),
