@@ -42,18 +42,33 @@ mkdir -p "$(dirname "${output}")"
     echo "%end"
     echo
     sed "s/@FLAVOR@/${flavor}/g" "${repo_dir}/kickstart/post.ks"
-    # CI's end-to-end boot test only (scripts/boot-test.sh): an unattended
-    # install that erases the disk. Never on a published ISO.
-    if [[ "${PERIHELION_KS_TEST:-}" == 1 ]]; then
-        echo
-        sed "s/@TEST_GREETER@/${PERIHELION_KS_TEST_GREETER:-x11}/g" "${repo_dir}/kickstart/test/unattended.ks"
-    fi
+    # CI's boot tests only (scripts/boot-test.sh). Never on a published ISO.
+    #   1       an unattended install that erases the disk
+    #   screen  stops at Anaconda's Installation Summary, for a screenshot
+    case "${PERIHELION_KS_TEST:-}" in
+        '') ;;
+        1)
+            echo
+            sed "s/@TEST_GREETER@/${PERIHELION_KS_TEST_GREETER:-x11}/g" "${repo_dir}/kickstart/test/unattended.ks" ;;
+        screen)
+            echo
+            cat "${repo_dir}/kickstart/test/screen.ks" ;;
+        *) echo "render-ks: PERIHELION_KS_TEST must be 1 or screen" >&2; exit 1 ;;
+    esac
 } > "${output}"
 # The test install also logs the kernel and the report to the serial port.
 if [[ "${PERIHELION_KS_TEST:-}" == 1 ]]; then
     sed -i 's|^bootloader --location=mbr$|bootloader --location=mbr --append="console=tty0 console=ttyS0,115200"|' "${output}"
     grep -q 'console=ttyS0' "${output}" || { echo "render-ks: could not add the serial console" >&2; exit 1; }
 fi
+
+# The installer must never ask what to install: %packages is complete, and no
+# environment (@^name) is chosen or left to the installer's screen.
+section=$(sed -n '/^%packages/,/^%end$/p' "${output}")
+[[ -n "${section}" ]] || { echo "render-ks: no %packages section in ${output}" >&2; exit 1; }
+count=$(grep -cv -e '^%' -e '^#' <<<"${section}" || true)
+(( count >= 50 )) || { echo "render-ks: %packages lists only ${count} packages; refusing" >&2; exit 1; }
+! grep -q '^@\^' <<<"${section}" || { echo "render-ks: %packages selects an environment (@^...)" >&2; exit 1; }
 
 # The same package may be listed twice across lists; that is harmless for
 # Anaconda but usually a mistake, so say so.

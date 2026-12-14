@@ -170,7 +170,8 @@ packages/*.txt             package lists, one name per line
 build/                     scripts run inside the new system during install
 system_files/<tree>/       files copied onto / (common, mango)
 branding/wallpapers/       Perihelion's artwork, its CREDITS, and which one is the DEFAULT
-scripts/                   render-ks.sh, build-iso.sh, check-packages.sh (run on your machine)
+scripts/                   render-ks.sh, build-iso.sh, verify-iso.sh, patch-grub.py, boot-test.sh, check-packages.sh
+branding/anaconda/         installer configuration (product.img): hides the software selection screen
 ```
 
 To add or remove a package, edit the list in `packages/` and rebuild.
@@ -203,7 +204,7 @@ Building is quick (it repacks Fedora's ISO; no compiling), and works on any
 Linux with the tools below, or inside a `fedora:45` container. On Fedora:
 
 ```sh
-sudo dnf install xorriso rsync isomd5sum pykickstart
+sudo dnf install xorriso mtools squashfs-tools-ng python3 rsync isomd5sum pykickstart
 
 # 1. Check every package exists (Fedora + Terra)
 podman run --rm -v "$PWD":/src:Z -w /src registry.fedoraproject.org/fedora:45 \
@@ -216,7 +217,7 @@ scripts/fetch-wine.sh
 #    (free for personal use, so never committed; see NOTICE)
 scripts/fetch-wallpapers.sh
 
-# 3. Build: downloads the pinned Fedora 45 Everything netinstall ISO,
+# 3. Build: downloads the pinned Fedora 45 Server netinstall ISO,
 #    checks its SHA256, then builds
 scripts/build-iso.sh --flavor mango --download --output out/perihelion-mango.iso
 ```
@@ -229,6 +230,17 @@ as long as it matches a pinned hash.
 Boot the ISO, pick a disk and create your user in the installer, then
 install. Packages download during installation, so the machine needs a
 network connection. The install log ends up in `/root/perihelion-post.log`.
+
+The ISO can only install Perihelion. Its boot menu has two entries, both
+Perihelion (`Install Perihelion`, and the same in basic graphics mode for a
+black screen), in all three places Fedora media keep one: the UEFI menu, the
+BIOS menu, and the FAT EFI partition a USB stick boots from. Every entry passes
+`inst.ks=...:/perihelion.ks`. The installer's software selection screen (the
+list of Workstation, KDE and the rest) is hidden by
+`branding/anaconda/etc/anaconda/conf.d/90-perihelion.conf`, and the kickstart
+carries a complete `%packages` section, so there is nothing to choose.
+`scripts/verify-iso.sh` checks all of this on every ISO the build makes, and
+CI boots the ISO under UEFI (as a USB stick) and BIOS to prove it.
 
 To read the final kickstart without building: `scripts/render-ks.sh mango`.
 

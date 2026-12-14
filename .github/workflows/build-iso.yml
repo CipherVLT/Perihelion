@@ -96,11 +96,13 @@ jobs:
         flavor: ${{ fromJSON(needs.plan.outputs.flavors) }}
     steps:
       - name: Tools
-        run: dnf5 install -y --setopt=install_weak_deps=False git-core
+        run: dnf5 install -y --setopt=install_weak_deps=False git-core python3
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Every wallpaper is credited (no placeholder left)
         run: scripts/check-credits.sh
+      - name: Boot menu patcher self-test
+        run: python3 scripts/patch-grub.py selftest
       - name: Check every listed package exists
         run: scripts/check-packages.sh "${{ matrix.flavor }}"
 
@@ -126,9 +128,11 @@ jobs:
           so the commit in its file name can be older than the newest one on main.
           After installing, \`cat /usr/share/perihelion/release\` shows the same commit.
 
-          The ISO is Fedora's Everything netinstall installer with the Perihelion
-          kickstart. Boot it, pick a disk and create your user; packages download
-          during installation, so the machine needs internet.
+          The ISO is Fedora's Server netinstall installer with the Perihelion
+          kickstart. Its boot menu has Perihelion entries only (UEFI and BIOS) and
+          the software selection screen is hidden: it installs Perihelion and
+          nothing else. Boot it, pick a disk and create your user; packages
+          download during installation, so the machine needs internet.
 
           Verify a download with: \`sha256sum -c perihelion-mango-*.iso.sha256\`
 
@@ -161,7 +165,7 @@ jobs:
       - name: Tools
         run: |
           dnf5 install -y --setopt=install_weak_deps=False \
-            git-core xorriso rsync isomd5sum pykickstart curl gh gnupg2 fedora-gpg-keys xz
+            git-core xorriso mtools squashfs-tools-ng python3 rsync isomd5sum pykickstart curl gh gnupg2 fedora-gpg-keys xz
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Cache Wine and winetricks
@@ -199,23 +203,15 @@ jobs:
           ISO: ${{ steps.build.outputs.iso }}
         run: |
           set -euo pipefail
-          checkisomd5 "${ISO}"
-          # The kickstart and the repository payload are on the image, and
-          # both boot menus point the installer at the kickstart.
+          # Fedora Server media; all three boot menus (UEFI, BIOS and the FAT
+          # EFI partition a USB stick boots) Perihelion-only; a complete
+          # %packages and no environment; the software selection screen
+          # hidden; no test kickstart; media checksum.
+          scripts/verify-iso.sh "${ISO}" release
           for path in /perihelion.ks /perihelion/BUILD /perihelion/build/common-post.sh /perihelion/packages/base.txt; do
             rm -f /tmp/check
             xorriso -osirrox on -indev "${ISO}" -extract "${path}" /tmp/check >/dev/null 2>&1
             test -s /tmp/check || { echo "missing on the ISO: ${path}" >&2; exit 1; }
-          done
-          # Never the boot test's unattended, disk-erasing kickstart
-          xorriso -osirrox on -indev "${ISO}" -extract /perihelion.ks /tmp/ks >/dev/null 2>&1
-          if grep -qE '^(zerombr|clearpart|autopart|cmdline)' /tmp/ks; then
-            echo "this ISO carries the boot test's unattended kickstart" >&2; exit 1
-          fi
-          grep -qx 'xconfig --startxonboot' /tmp/ks
-          for cfg in /EFI/BOOT/grub.cfg /boot/grub2/grub.cfg; do
-            xorriso -osirrox on -indev "${ISO}" -extract "${cfg}" /tmp/grub.cfg >/dev/null 2>&1
-            grep -q 'inst.ks=.*:/perihelion.ks' /tmp/grub.cfg
           done
           xorriso -osirrox on -indev "${ISO}" -extract /perihelion/BUILD /tmp/BUILD >/dev/null 2>&1
           grep -qx "PERIHELION_COMMIT=${GITHUB_SHA:0:7}" /tmp/BUILD || { echo "ISO is not stamped with this commit" >&2; cat /tmp/BUILD; exit 1; }
