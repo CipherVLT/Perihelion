@@ -37,14 +37,20 @@ echo "::endgroup::"
 
 echo "::group::First boots (SELinux relabel + reboot, then the login screen)"
 start=${SECONDS}
-timeout --foreground 30m "${qemu[@]}" -boot c -serial "file:${work}/boot-serial.log" || true
-echo "boot took $(( (SECONDS - start) / 60 )) min"
-grep -a 'PERIHELION-BOOTTEST' "${work}/boot-serial.log" || { echo "no report on the serial port" >&2; tail -n 120 "${work}/boot-serial.log" >&2; }
+rc=0
+timeout --foreground 30m "${qemu[@]}" -boot c -serial "file:${work}/boot-serial.log" \
+    -serial "file:${work}/report.log" || rc=$?
+echo "boot took $(( (SECONDS - start) / 60 )) min (qemu exit ${rc})"
 echo "::endgroup::"
+echo "::group::Console of the installed system (last 250 lines)"
+sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\x1b\][^\\]*\\//g' "${work}/boot-serial.log" | tr -d '\r' | grep -av '^$' | tail -n 250
+echo "::endgroup::"
+echo "Report (second serial port):"
+cat "${work}/report.log" 2>/dev/null || echo "  (empty)"
 
-grep -aq 'PERIHELION-BOOTTEST: SESSION: PASS' "${work}/boot-serial.log" ||
+grep -aq 'PERIHELION-BOOTTEST: SESSION: PASS' "${work}/report.log" ||
     echo "::warning::the Perihelion session did not start in the VM (no 3D in QEMU can cause this; the login screen is what this test decides on)"
-if grep -aq 'PERIHELION-BOOTTEST: RESULT: PASS' "${work}/boot-serial.log"; then
+if grep -aq 'PERIHELION-BOOTTEST: RESULT: PASS' "${work}/report.log"; then
     echo "boot test: the installed system reached the login screen"
 else
     echo "::error::boot test: the installed system did NOT reach the login screen"

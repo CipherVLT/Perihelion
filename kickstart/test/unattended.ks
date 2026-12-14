@@ -13,7 +13,7 @@ rootpw --lock
 user --name=tester --groups=wheel --password=perihelion-boot-test --plaintext
 poweroff
 
-# Report on the serial port whether the installed system reached the login
+# Report on the second serial port (ttyS1) whether the installed system reached the login
 # screen and then the Perihelion session, then power off.
 %post --erroronfail --log=/root/perihelion-boottest.log --interpreter=/usr/bin/bash
 set -euo pipefail
@@ -26,8 +26,9 @@ greeter_pid() { pgrep -u sddm -f sddm-greeter 2>/dev/null | head -n 1; }
 out "started $(date -u +%T), up $(cut -d' ' -f1 /proc/uptime)s"
 # 1. The login screen: a greeter that runs 20 s without being replaced.
 login=FAIL pid="" since=0
-for _ in $(seq 1 300); do
+for i in $(seq 1 300); do
     p=$(greeter_pid)
+    (( i % 15 == 1 )) && out "t=${SECONDS}s sddm=$(systemctl is-active sddm.service) greeter=${p:-none} system=$(systemctl is-system-running)"
     if [[ -n ${p} && ${p} == "${pid}" ]]; then
         (( SECONDS - since >= 20 )) && { login=PASS; break; }
     else
@@ -77,9 +78,12 @@ After=systemd-user-sessions.service
 # exec: no target waits for it; it polls for the login screen itself.
 Type=exec
 ExecStart=/usr/local/libexec/perihelion-boottest
+# The second serial port: ttyS0 carries the kernel console and a getty,
+# whose vhangup() would cut this report off.
 StandardOutput=tty
 StandardError=tty
-TTYPath=/dev/ttyS0
+TTYPath=/dev/ttyS1
+TTYVHangup=no
 
 [Install]
 WantedBy=multi-user.target
