@@ -165,7 +165,7 @@ jobs:
       - name: Tools
         run: |
           dnf5 install -y --setopt=install_weak_deps=False \
-            git-core xorriso mtools squashfs-tools-ng python3 rsync isomd5sum pykickstart curl gh gnupg2 fedora-gpg-keys xz
+            git-core xorriso mtools diffutils squashfs-tools-ng python3 rsync isomd5sum pykickstart curl gh gnupg2 fedora-gpg-keys xz
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Cache Wine and winetricks

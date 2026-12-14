@@ -58,7 +58,7 @@ fi
 (( download )) || [[ -n "${input_iso}" ]] || { err "give --input ISO or --download"; exit 1; }
 # No ISO with an uncredited wallpaper (or a placeholder credit).
 "$(dirname "${BASH_SOURCE[0]}")/check-credits.sh"
-for command in xorriso mcopy gensquashfs rdsquashfs python3 rsync implantisomd5 checkisomd5 sha256sum; do
+for command in xorriso mcopy mdir cmp gensquashfs rdsquashfs python3 rsync implantisomd5 checkisomd5 sha256sum; do
     command -v "${command}" >/dev/null 2>&1 || { err "missing required command: ${command}"; exit 1; }
 done
 

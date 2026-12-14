@@ -82,7 +82,7 @@ jobs:
             -e PERIHELION_REQUIRE_SIGNED=1 \
             -e "PERIHELION_COMMIT=${PERIHELION_COMMIT:0:7}" \
             registry.fedoraproject.org/fedora:45 bash -c '
-              dnf5 install -y --setopt=install_weak_deps=False git-core xorriso mtools squashfs-tools-ng python3 rsync isomd5sum \
+              dnf5 install -y --setopt=install_weak_deps=False git-core xorriso mtools diffutils squashfs-tools-ng python3 rsync isomd5sum \
                 pykickstart curl gnupg2 fedora-gpg-keys xz &&
               scripts/build-iso.sh --flavor mango --download --output out/perihelion-mango-boottest.iso'
           sudo chown -R "$(id -u):$(id -g)" out
@@ -137,7 +137,7 @@ jobs:
             -e PERIHELION_REQUIRE_SIGNED=1 \
             -e "PERIHELION_COMMIT=${PERIHELION_COMMIT:0:7}" \
             registry.fedoraproject.org/fedora:45 bash -c '
-              dnf5 install -y --setopt=install_weak_deps=False git-core xorriso mtools squashfs-tools-ng python3 rsync isomd5sum \
+              dnf5 install -y --setopt=install_weak_deps=False git-core xorriso mtools diffutils squashfs-tools-ng python3 rsync isomd5sum \
                 pykickstart curl gnupg2 fedora-gpg-keys xz &&
               scripts/build-iso.sh --flavor mango --download --output out/perihelion-mango-boottest.iso'
           sudo chown -R "$(id -u):$(id -g)" out
