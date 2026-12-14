@@ -14,7 +14,8 @@ xconfig --startxonboot
 firewall --enabled
 # SELinux stays at Fedora's default (enforcing).
 
-# Packages come from the network (Fedora Everything netinstall ISO).
+# Packages come from the network (Fedora Server netinstall ISO). The software
+# selection screen is hidden (branding/anaconda) and %packages is complete.
 url --metalink="https://mirrors.fedoraproject.org/metalink?repo=fedora-$releasever&arch=$basearch"
 repo --name="updates" --metalink="https://mirrors.fedoraproject.org/metalink?repo=updates-released-f$releasever&arch=$basearch" --install
 repo --name="fedora-cisco-openh264" --metalink="https://mirrors.fedoraproject.org/metalink?repo=fedora-cisco-openh264-$releasever&arch=$basearch" --install

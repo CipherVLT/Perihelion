@@ -1,20 +1,37 @@
 #!/usr/bin/env bash
-# End-to-end boot test: install a boottest ISO (scripts/build-iso.sh with
-# PERIHELION_KS_TEST=1) into a fresh virtual disk with QEMU, boot the
-# installed system, and read its report from the serial port. Fails unless
-# the installed system reaches the SDDM login screen on its own.
+# End-to-end boot tests of a boottest ISO (scripts/build-iso.sh with
+# PERIHELION_KS_TEST set), in QEMU/KVM.
 #
-# This is the one check that boots the real result: the install rehearsal
-# (scripts/test-install.sh) runs the %post scripts in a container, which
-# can't show that a display manager starts.
+# FIRMWARE=uefi (default): OVMF, with the ISO attached as a USB stick, the way
+#   a dd-written stick is booted. The firmware reads the FAT EFI partition's
+#   grub.cfg there, not the one inside the ISO file system, so this is the
+#   path that decides what a real stick boots. The boot menu is not touched:
+#   the default entry starts after the menu's timeout.
+# FIRMWARE=bios: SeaBIOS with the ISO as a CD.
 #
-# Usage: scripts/boot-test.sh ISO [WORKDIR]
-# Needs: qemu-system-x86_64 and qemu-img, /dev/kvm (GitHub's ubuntu runners
-# have it), network for the installer's package downloads.
+# MODE=install (default): the ISO's kickstart is the unattended test one
+#   (PERIHELION_KS_TEST=1). Install onto a blank disk, boot the result, read
+#   its report from the serial port; fail unless the installed system reaches
+#   the SDDM login screen. An installer that stops to ask what to install, or
+#   that ignores the kickstart, never finishes and fails the test. The
+#   installer's console is also searched for the software selection screen.
+# MODE=screen: the ISO's kickstart is the screen one (PERIHELION_KS_TEST=screen).
+#   Boot the graphical installer to its Installation Summary, take screenshots,
+#   read them with OCR. Fails if the software selection screen (Base
+#   Environment, Workstation, KDE...) is on the screen. With
+#   EXPECT_SOFTWARE_SPOKE=1 it is the negative control: the ISO leaves that
+#   screen visible and the test fails unless it is seen, proving the check works.
+#
+# Usage: [FIRMWARE=uefi|bios] [MODE=install|screen] scripts/boot-test.sh ISO [WORKDIR]
+# Needs: qemu-system-x86_64, qemu-img, /dev/kvm, OVMF (uefi), tesseract and
+# ImageMagick (screen mode), network for the installer's package downloads.
 set -euo pipefail
 
 iso=${1:?usage: $0 ISO [WORKDIR]}
 work=${2:-out/boot-test}
+firmware=${FIRMWARE:-uefi}
+mode=${MODE:-install}
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [[ "$(basename "${iso}")" == *boottest* ]] || { echo "refusing: ${iso} is not a boottest ISO" >&2; exit 1; }
 [[ -r /dev/kvm && -w /dev/kvm ]] || { echo "no usable /dev/kvm" >&2; exit 1; }
 mkdir -p "${work}"
@@ -22,23 +39,108 @@ disk="${work}/disk.qcow2"
 rm -f "${disk}"
 qemu-img create -q -f qcow2 "${disk}" 40G
 
-qemu=(qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 6144
-      -machine q35 -device virtio-vga -display none
-      -nic user,model=virtio-net-pci
-      -drive "file=${disk},if=virtio,format=qcow2")
+common=(qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 6144 -machine q35
+        -device virtio-vga -display none -nic user,model=virtio-net-pci)
+fw=()
+if [[ "${firmware}" == uefi ]]; then
+    code='' vars=''
+    for f in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd; do [[ -z "${code}" && -f "${f}" ]] && code=${f}; done
+    for f in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd; do [[ -z "${vars}" && -f "${f}" ]] && vars=${f}; done
+    [[ -n "${code}" && -n "${vars}" ]] || { echo "OVMF firmware not found (apt install ovmf)" >&2; exit 1; }
+    cp "${vars}" "${work}/OVMF_VARS.fd"
+    fw=(-drive "if=pflash,format=raw,unit=0,readonly=on,file=${code}"
+        -drive "if=pflash,format=raw,unit=1,file=${work}/OVMF_VARS.fd")
+fi
+hdd=(-drive "if=none,id=hd,file=${disk},format=qcow2" -device "virtio-blk-pci,drive=hd,bootindex=2")
+if [[ "${firmware}" == uefi ]]; then
+    # The ISO as a USB stick, first in the boot order.
+    media=(-device qemu-xhci,id=xhci -drive "if=none,id=stick,format=raw,readonly=on,file=${iso}"
+           -device usb-storage,bus=xhci.0,drive=stick,bootindex=1)
+else
+    media=(-cdrom "${iso}")
+fi
 
-echo "::group::Install (unattended; the VM powers off when Anaconda is done)"
+# --- screen mode ----------------------------------------------------------
+if [[ "${mode}" == screen ]]; then
+    qmp="${work}/qmp.sock"
+    rm -f "${qmp}"
+    "${common[@]}" "${fw[@]}" "${hdd[@]}" "${media[@]}" -qmp "unix:${qmp},server,nowait" \
+        -serial "file:${work}/screen-serial.log" &
+    vm=$!
+    trap 'kill ${vm} 2>/dev/null || true' EXIT
+    for _ in $(seq 1 30); do [[ -S "${qmp}" ]] && break; sleep 1; done
+    echo "::group::Screens (every 20 s, read with OCR)"
+    verdict=""
+    seen_menu=0
+    start=${SECONDS}
+    n=0
+    while (( SECONDS - start < 1500 )); do
+        kill -0 ${vm} 2>/dev/null || { echo "the VM exited early" >&2; break; }
+        n=$((n + 1))
+        shot="${work}/screen-$(printf %03d ${n}).png"
+        python3 -I "${here}/boot-test.py" shot "${qmp}" "${shot}" 2>/dev/null || { sleep 5; continue; }
+        text=$(python3 -I "${here}/boot-test.py" ocr "${shot}" 2>/dev/null || true)
+        upper=$(tr '[:lower:]' '[:upper:]' <<<"${text}")
+        echo "--- t=$((SECONDS - start))s screen ${n}: $(tr '\n' ' ' <<<"${text}" | cut -c1-300)"
+        if grep -q 'INSTALL PERIHELION' <<<"${upper}"; then seen_menu=1; fi
+        if grep -qE 'INSTALL FEDORA|TROUBLESHOOTING|RESCUE A FEDORA' <<<"${upper}"; then
+            verdict="FAIL: a stock Fedora boot menu is on the screen"; break
+        fi
+        # The hub is up when its destination spoke is there. A last look a
+        # little later lets every spoke finish drawing.
+        if grep -qE 'INSTALLATION DESTINATION|INSTALLATION SUMMARY' <<<"${upper}"; then
+            sleep 20
+            python3 -I "${here}/boot-test.py" shot "${qmp}" "${shot}" 2>/dev/null || true
+            text=$(python3 -I "${here}/boot-test.py" ocr "${shot}" 2>/dev/null || true)
+            upper=$(tr '[:lower:]' '[:upper:]' <<<"${text}")
+            echo "=== Installation Summary reached; the screen reads:"
+            echo "${text}"
+            if grep -qE 'SOFTWARE SELECTION|BASE ENVIRONMENT|WORKSTATION|KDE PLASMA' <<<"${upper}"; then
+                verdict="SOFTWARE"
+            else
+                verdict="HUB"
+            fi
+            break
+        fi
+        sleep 20
+    done
+    echo "::endgroup::"
+    kill ${vm} 2>/dev/null || true
+    wait ${vm} 2>/dev/null || true
+    trap - EXIT
+    echo "boot menu 'Install Perihelion' seen by OCR: ${seen_menu} (the menu files are also checked statically)"
+    case "${verdict}:${EXPECT_SOFTWARE_SPOKE:-0}" in
+        HUB:0) echo "screen test: Anaconda reached the Installation Summary and there is no software selection screen" ;;
+        SOFTWARE:1) echo "screen test (negative control): the software selection screen WAS detected, so the check can see it" ;;
+        HUB:1) echo "::error::negative control failed: the screen was left visible but not detected; the check proves nothing"; exit 1 ;;
+        SOFTWARE:0) echo "::error::the software selection screen (environment choice) is on the installer's screen"; exit 1 ;;
+        *) echo "::error::screen test: Anaconda never reached the Installation Summary (${verdict:-no verdict})"; tail -n 30 "${work}/screen-serial.log" >&2 || true; exit 1 ;;
+    esac
+    exit 0
+fi
+
+# --- install mode -----------------------------------------------------------
+echo "::group::Install (${firmware}, unattended; the VM powers off when Anaconda is done)"
 start=${SECONDS}
-timeout --foreground 160m "${qemu[@]}" -cdrom "${iso}" -boot once=d \
+timeout --foreground 160m "${common[@]}" "${fw[@]}" "${hdd[@]}" "${media[@]}" \
+    $([[ ${firmware} == bios ]] && echo -boot once=d) \
     -serial "file:${work}/install-serial.log" || { echo "installer VM timed out or failed" >&2; tail -n 80 "${work}/install-serial.log" >&2; exit 1; }
 echo "install took $(( (SECONDS - start) / 60 )) min"
 tail -n 40 "${work}/install-serial.log"
 echo "::endgroup::"
+# The installer worked from the kickstart: it never showed a software choice.
+if grep -aiE 'Base Environment|Software selection|Please make your choice' "${work}/install-serial.log" >/dev/null; then
+    echo "::error::the installer's console shows a software selection prompt:"
+    grep -aiE 'Base Environment|Software selection|Please make your choice' "${work}/install-serial.log" | head -n 5
+    exit 1
+fi
+grep -aq 'Perihelion' "${work}/install-serial.log" || echo "::notice::no 'Perihelion' on the installer console"
 
-echo "::group::First boots (SELinux relabel + reboot, then the login screen)"
+echo "::group::First boots (${firmware}: SELinux relabel + reboot, then the login screen)"
 start=${SECONDS}
 rc=0
-timeout --foreground 30m "${qemu[@]}" -boot c -serial "file:${work}/boot-serial.log" \
+# The stick is out: boot from the installed disk (same firmware variables).
+timeout --foreground 30m "${common[@]}" "${fw[@]}" "${hdd[@]}" -boot c -serial "file:${work}/boot-serial.log" \
     -serial "file:${work}/report.log" || rc=$?
 echo "boot took $(( (SECONDS - start) / 60 )) min (qemu exit ${rc})"
 echo "::endgroup::"
@@ -51,8 +153,8 @@ cat "${work}/report.log" 2>/dev/null || echo "  (empty)"
 grep -aq 'PERIHELION-BOOTTEST: SESSION: PASS' "${work}/report.log" ||
     echo "::warning::the Perihelion session did not start in the VM (no 3D in QEMU can cause this; the login screen is what this test decides on)"
 if grep -aq 'PERIHELION-BOOTTEST: RESULT: PASS' "${work}/report.log"; then
-    echo "boot test: the installed system reached the login screen"
+    echo "boot test (${firmware}): the installed system reached the login screen"
 else
-    echo "::error::boot test: the installed system did NOT reach the login screen"
+    echo "::error::boot test (${firmware}): the installed system did NOT reach the login screen"
     exit 1
 fi
