@@ -33,8 +33,10 @@ user_logged_in() {
     return 1
 }
 
+# The greeter program itself (its command line starts with it), not SDDM's
+# sddm-helper-start-wayland wrapper, whose arguments also name it.
 greeter_pid() {
-    pgrep -u sddm -f 'sddm-greeter' 2>/dev/null | head -n 1
+    pgrep -u sddm -f '^(\S*/)?sddm-greeter(-qt6)?( |$)' 2>/dev/null | head -n 1
 }
 
 # Waits up to wait_s for a greeter that keeps the same process for stable_s

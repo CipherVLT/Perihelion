@@ -22,7 +22,7 @@ cat > /usr/local/libexec/perihelion-boottest <<'SCRIPT'
 #!/usr/bin/env bash
 set -u
 out() { printf 'PERIHELION-BOOTTEST: %s\n' "$*"; }
-greeter_pid() { pgrep -u sddm -f sddm-greeter 2>/dev/null | head -n 1; }
+greeter_pid() { pgrep -u sddm -f '^(\S*/)?sddm-greeter(-qt6)?( |$)' 2>/dev/null | head -n 1; }
 out "started $(date -u +%T), up $(cut -d' ' -f1 /proc/uptime)s"
 # 1. The login screen: a greeter that runs 20 s without being replaced.
 login=FAIL pid="" since=0
@@ -39,7 +39,7 @@ done
 out "default target: $(systemctl get-default)"
 out "sddm: $(systemctl is-active sddm.service)  getty@tty1: $(systemctl is-active getty@tty1.service)"
 out "greeter display server: $(/usr/libexec/perihelion-greeter-mode)"
-out "greeter: $(pgrep -a -u sddm -f sddm-greeter | head -n 1)"
+out "greeter: $(pgrep -a -u sddm -f '^(\S*/)?sddm-greeter(-qt6)?( |$)' | head -n 1)"
 out "display servers: $(pgrep -a -x Xorg; pgrep -a -x weston)"
 systemctl --failed --no-legend --plain | sed 's/^/PERIHELION-BOOTTEST: failed unit: /'
 journalctl -b -u sddm.service -u perihelion-greeter-watchdog.service --no-pager -n 60 | sed 's/^/PERIHELION-BOOTTEST: | /'
