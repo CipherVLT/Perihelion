@@ -29,9 +29,15 @@ permissions:
 
 jobs:
   boot:
-    name: Install and boot to the login screen (mango)
+    # x11: the shipped default. wayland: the login screen starts on Weston
+    # first, so this run also proves the watchdog's switch works.
+    name: Install and boot to the login screen (greeter tried first ${{ matrix.greeter }})
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        greeter: [x11, wayland]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -54,6 +60,7 @@ jobs:
           set -euo pipefail
           docker run --rm -v "$PWD":/src -w /src \
             -e PERIHELION_KS_TEST=1 \
+            -e "PERIHELION_KS_TEST_GREETER=${{ matrix.greeter }}" \
             -e "PERIHELION_EXTRA_BOOT_ARGS=console=ttyS0,115200 inst.text" \
             -e PERIHELION_REQUIRE_SIGNED=1 \
             -e "PERIHELION_COMMIT=${PERIHELION_COMMIT:0:7}" \
@@ -69,6 +76,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: boot-test-serial-logs
+          name: boot-test-serial-logs-${{ matrix.greeter }}
           path: out/boot-test/*.log
           retention-days: 14

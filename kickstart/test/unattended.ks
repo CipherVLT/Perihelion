@@ -89,5 +89,8 @@ TTYVHangup=no
 WantedBy=multi-user.target
 UNIT
 systemctl enable perihelion-boottest.service
+# Which display server the login screen tries first in this test
+# (render-ks.sh fills it in; the wayland run exercises the watchdog's switch).
+/usr/libexec/perihelion-greeter-mode @TEST_GREETER@
 restorecon -RF /usr/local/libexec /etc/systemd/system /etc/sddm.conf.d || true
 %end

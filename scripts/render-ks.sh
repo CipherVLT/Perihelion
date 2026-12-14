@@ -46,7 +46,7 @@ mkdir -p "$(dirname "${output}")"
     # install that erases the disk. Never on a published ISO.
     if [[ "${PERIHELION_KS_TEST:-}" == 1 ]]; then
         echo
-        cat "${repo_dir}/kickstart/test/unattended.ks"
+        sed "s/@TEST_GREETER@/${PERIHELION_KS_TEST_GREETER:-x11}/g" "${repo_dir}/kickstart/test/unattended.ks"
     fi
 } > "${output}"
 # The test install also logs the kernel and the report to the serial port.
