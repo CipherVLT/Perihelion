@@ -43,8 +43,9 @@ common=(qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 6144 -machine q35
         -device virtio-vga -display none -nic user,model=virtio-net-pci)
 fw=()
 if [[ "${firmware}" == uefi ]]; then
-    code=$(ls /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd 2>/dev/null | head -n 1)
-    vars=$(ls /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd 2>/dev/null | head -n 1)
+    code='' vars=''
+    for f in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd; do [[ -z "${code}" && -f "${f}" ]] && code=${f}; done
+    for f in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd; do [[ -z "${vars}" && -f "${f}" ]] && vars=${f}; done
     [[ -n "${code}" && -n "${vars}" ]] || { echo "OVMF firmware not found (apt install ovmf)" >&2; exit 1; }
     cp "${vars}" "${work}/OVMF_VARS.fd"
     fw=(-drive "if=pflash,format=raw,unit=0,readonly=on,file=${code}"
