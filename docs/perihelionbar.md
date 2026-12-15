@@ -398,7 +398,7 @@ It writes:
 | launcher and power menu (fuzzel) | `[colors]` in `~/.config/fuzzel/fuzzel.ini` |
 | Strata | `~/.config/strata/themes/tokyo-night.toml` |
 | window borders (Mango) | `~/.config/mango/colors.conf` |
-| fastfetch: the Fedora logo, section headers and values | `~/.config/fastfetch/config.jsonc` |
+| fastfetch: section headers and values follow the wallpaper; the Fedora logo stays Perihelion's pastel blue ring with a white F | `~/.config/fastfetch/config.jsonc` |
 | kitty: background, text, 16 colors | `~/.config/kitty/perihelion-colors.conf` |
 | terminal cava's gradient | `~/.config/cava/config` |
 | btop | `~/.config/btop/themes/perihelion.theme` |
