@@ -10,7 +10,10 @@ command -v mango >/dev/null || die "mango binary missing"
 
 apply_system_files mango
 rm -f /.gitkeep
-chmod 0755 /usr/bin/perihelion-blur /usr/bin/perihelion-weather /usr/local/bin/cmatrix
+chmod 0755 /usr/bin/perihelion-blur /usr/bin/perihelion-weather /usr/local/bin/cmatrix /usr/bin/perihelion-update
+# perihelion-update: later shell and Perihelion updates without reinstalling
+# (docs/updating.md); every user gets a daily check that only notifies.
+systemctl --global enable perihelion-update-check.timer
 
 # Perihelion Bar, Shell and Settings, built from source (our perihelionbar fork).
 bash "${PERIHELION_SRC}/build/install-perihelionbar.sh"
@@ -37,23 +40,12 @@ done < <(sed -n -E 's/^(bind[a-z]*|mousebind|axisbind|gesturebind)=[^,]*,[^,]*,s
 # radius there (12, or 0 with NVIDIA's proprietary driver, which the
 # installer environment doesn't load). A copy made here would fix the
 # radius for good, since the session never touches an existing config.
-# perihelionbar draws text with one TTF file; point it at the installed
-# JetBrainsMono Nerd Font (perihelionbar's own default is Arch's path).
-# Regular weight by file name (fontconfig style matching picked ExtraBold).
-font=$(fc-list --format '%{file}\n' | grep -m1 '/JetBrainsMonoNerdFont-Regular\.ttf$' || true)
-[[ -n "${font}" && -f "${font}" ]] || die "JetBrainsMono Nerd Font not found (needed by perihelionbar)"
-log "mango: perihelionbar font ${font}"
-bar_cfg=$(mktemp)
-chmod 644 "${bar_cfg}"
-sed "s|@FONT_PATH@|${font}|" "${share}/perihelionbar/config.json" > "${bar_cfg}"
-grep -q "\"font_path\": \"${font}\"" "${bar_cfg}" || die "could not set perihelionbar's font_path"
-install -m644 "${bar_cfg}" "${share}/perihelionbar/config.json"
-rm -f "${bar_cfg}"
+# perihelionbar draws text with one TTF file: the shipped bar and shell
+# configs name the installed JetBrainsMono Nerd Font (build/lib.sh).
+set_bar_font
 seed_user_file "${share}/perihelionbar/config.json" .config/perihelionbar/config.json
 # perihelionbar-shell: widgets and overview, Macchiato colors (matugen.json is
 # what it reads them from), Perihelion apps in the overview dash.
-sed -i "s|@FONT_PATH@|${font}|" "${share}/perihelionbar/shell.json"
-grep -q "\"font_path\": \"${font}\"" "${share}/perihelionbar/shell.json" || die "could not set perihelionbar-shell's font_path"
 seed_user_file "${share}/perihelionbar/shell.json" .config/perihelionbar/shell.json
 seed_user_file "${share}/perihelionbar/matugen.json" .config/perihelionbar/matugen.json
 # Fedora's cava has no PipeWire input; this one reads PulseAudio instead.
@@ -66,6 +58,7 @@ printf '{ "ids": [] }\n' > /usr/share/perihelion/quickshell/appdrawer/favourites
 seed_user_file /usr/share/perihelion/quickshell/appdrawer/favourites.json .config/quickshell/appdrawer/favourites.json
 seed_user_file "${share}/perihelionbar/wallpaper-dirs" .config/perihelionbar/wallpaper-dirs
 install -Dm644 "${PERIHELION_SRC}/docs/perihelionbar.md" /usr/share/doc/perihelion/perihelionbar.md
+install -Dm644 "${PERIHELION_SRC}/docs/updating.md" /usr/share/doc/perihelion/updating.md
 seed_user_file "${share}/fuzzel/fuzzel.ini" .config/fuzzel/fuzzel.ini
 # btop uses the theme perihelion-theme writes for each wallpaper
 seed_user_file "${share}/btop/btop.conf" .config/btop/btop.conf

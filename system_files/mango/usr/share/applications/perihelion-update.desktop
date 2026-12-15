@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Update Perihelion
+GenericName=System Update
+Comment=Update Perihelion Shell and Perihelion's own files without reinstalling
+Exec=kitty --title "Update Perihelion" perihelion-update --pause
+Icon=system-software-update
+Terminal=false
+Categories=System;Settings;
+Keywords=update;upgrade;shell;bar;perihelion;

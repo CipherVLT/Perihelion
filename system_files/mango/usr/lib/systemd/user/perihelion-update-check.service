@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a Perihelion update (notifies only; installs nothing)
+Documentation=file:///usr/share/doc/perihelion/updating.md
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/perihelion-update --check --notify
+# exit 10 = an update is available, not a failure
+SuccessExitStatus=10

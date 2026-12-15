@@ -66,6 +66,16 @@ uses), during the install or at the next boot that's online. A time zone
 you picked is never changed. By hand: `sudo timedatectl set-timezone
 America/Chicago`, then log out and back in.
 
+## Updating
+
+Fedora's packages: `sudo dnf upgrade`. Perihelion Shell and Perihelion's own
+files: `perihelion-update` (or **Update Perihelion** in the app drawer). It
+rebuilds the shell, keeps any config you changed, and restarts the bar and
+shell in place, with no reinstall or reboot. A daily check notifies you when
+there is an update. Details, and the one-time setup for installs from older
+ISOs: [docs/updating.md](docs/updating.md), also at
+`/usr/share/doc/perihelion/updating.md`.
+
 ## Something wrong?
 
 Run `perihelion-doctor --save` and share `~/perihelion-doctor.txt`.
