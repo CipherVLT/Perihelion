@@ -96,13 +96,17 @@ jobs:
         flavor: ${{ fromJSON(needs.plan.outputs.flavors) }}
     steps:
       - name: Tools
-        run: dnf5 install -y --setopt=install_weak_deps=False git-core python3
+        run: dnf5 install -y --setopt=install_weak_deps=False git-core python3 diffutils
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Every wallpaper is credited (no placeholder left)
         run: scripts/check-credits.sh
       - name: Boot menu patcher self-test
         run: python3 scripts/patch-grub.py selftest
+      - name: perihelion-update refreshes every seeded default
+        run: scripts/check-update-seeds.sh
+      - name: perihelion-update logic (stand-in repositories)
+        run: scripts/test-update.sh
       - name: Check every listed package exists
         run: scripts/check-packages.sh "${{ matrix.flavor }}"
 

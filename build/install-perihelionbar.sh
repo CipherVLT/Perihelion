@@ -19,7 +19,10 @@ set -euo pipefail
 source "${PERIHELION_SRC}/build/lib.sh"
 
 PERIHELIONBAR_REPO=https://github.com/CipherVLT/perihelion-shell.git
-PERIHELIONBAR_REF=$(tr -d '[:space:]' < "${PERIHELION_SRC}/build/refs/perihelionbar.ref")
+# perihelion-update (build/update-system.sh) may build another commit than
+# the pinned one: `perihelion-update --shell main` or --shell <commit>.
+PERIHELIONBAR_REF=${PERIHELIONBAR_REF_OVERRIDE:-$(tr -d '[:space:]' < "${PERIHELION_SRC}/build/refs/perihelionbar.ref")}
+[[ ${PERIHELIONBAR_REF} =~ ^[0-9a-f]{40}$ ]] || die "perihelionbar ref must be a full commit hash: ${PERIHELIONBAR_REF}"
 ZIG_VERSION=0.17.1
 ZIG_PUBKEY='RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U'
 # Every x86-64 CPU since ~2009; perihelionbar's installer otherwise tunes for the
@@ -46,7 +49,15 @@ work=$(mktemp -d)
 zig_dir="${work}/zig"
 mkdir -p "${zig_dir}"
 zig_ok=0
-for name in "zig-x86_64-linux-${ZIG_VERSION}" "zig-linux-x86_64-${ZIG_VERSION}"; do
+# Updates on an installed system keep the tarball and its signature in
+# PERIHELION_ZIG_CACHE; it is verified again before every use.
+zig_cache=${PERIHELION_ZIG_CACHE:-}
+if [[ -n ${zig_cache} && -f "${zig_cache}/zig-${ZIG_VERSION}.tar.xz" && -f "${zig_cache}/zig-${ZIG_VERSION}.tar.xz.minisig" ]]; then
+    cp "${zig_cache}/zig-${ZIG_VERSION}.tar.xz" "${zig_dir}/zig.tar.xz"
+    cp "${zig_cache}/zig-${ZIG_VERSION}.tar.xz.minisig" "${zig_dir}/zig.tar.xz.minisig"
+    minisign -Q -V -P "${ZIG_PUBKEY}" -m "${zig_dir}/zig.tar.xz" -x "${zig_dir}/zig.tar.xz.minisig" >/dev/null && zig_ok=1
+fi
+(( zig_ok )) || for name in "zig-x86_64-linux-${ZIG_VERSION}" "zig-linux-x86_64-${ZIG_VERSION}"; do
     url="https://ziglang.org/download/${ZIG_VERSION}/${name}.tar.xz"
     if curl --fail --location --silent --show-error --retry 3 -o "${zig_dir}/zig.tar.xz" "${url}" &&
         curl --fail --location --silent --show-error --retry 3 -o "${zig_dir}/zig.tar.xz.minisig" "${url}.minisig"; then
@@ -56,6 +67,11 @@ for name in "zig-x86_64-linux-${ZIG_VERSION}" "zig-linux-x86_64-${ZIG_VERSION}";
 done
 (( zig_ok )) || die "could not download Zig ${ZIG_VERSION}"
 minisign -V -P "${ZIG_PUBKEY}" -m "${zig_dir}/zig.tar.xz" -x "${zig_dir}/zig.tar.xz.minisig"
+if [[ -n ${zig_cache} ]]; then
+    install -d -m755 "${zig_cache}"
+    install -m644 "${zig_dir}/zig.tar.xz" "${zig_cache}/zig-${ZIG_VERSION}.tar.xz"
+    install -m644 "${zig_dir}/zig.tar.xz.minisig" "${zig_cache}/zig-${ZIG_VERSION}.tar.xz.minisig"
+fi
 tar -xJf "${zig_dir}/zig.tar.xz" -C "${zig_dir}" --strip-components=1
 export ZIG_GLOBAL_CACHE_DIR="${work}/zig-global-cache" ZIG_LOCAL_CACHE_DIR="${work}/zig-local-cache"
 
