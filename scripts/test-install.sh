@@ -650,9 +650,22 @@ PY
         check grep -q '"kind": "power"' /home/tester/.config/perihelionbar/config.json
         check test -f /home/tester/.config/fuzzel/fuzzel.ini
         # fastfetch keeps Veyl OS's terminal-color layout; kitty carries the colors
+        # The only 24-bit colors are the Fedora logo's: ring pastel blue (#8aadf4),
+        # F white. perihelion-theme keeps them whatever the wallpaper's accents.
         ff_veyl_ok() { cmp -s /usr/share/perihelion/fastfetch/config.jsonc /home/tester/.config/fastfetch/config.jsonc &&
-            ! grep -q '38;2;' /home/tester/.config/fastfetch/config.jsonc; }
+            [ "$(grep -c '38;2;' /home/tester/.config/fastfetch/config.jsonc)" = 1 ] &&
+            grep -q '"color": { "1": "38;2;138;173;244", "2": "38;2;255;255;255" }' /home/tester/.config/fastfetch/config.jsonc; }
         check ff_veyl_ok
+        # What fastfetch really prints with that config: the Fedora logo's ring in
+        # #8aadf4 and its F white (checked on the logo alone, no system probing).
+        ff_logo_ok() {
+            command -v fastfetch >/dev/null 2>&1 || return 0
+            out=$(fastfetch -c /home/tester/.config/fastfetch/config.jsonc --pipe false --logo-type builtin \
+                --structure Break 2>/dev/null | cat -v) || return 1
+            printf '%s' "$out" | grep -q '38;2;138;173;244' &&
+                printf '%s' "$out" | grep -q '38;2;255;255;255'
+        }
+        check ff_logo_ok
         check grep -qx 'globinclude perihelion-colors.conf' /home/tester/.config/kitty/kitty.conf
         # Bar on top, pinned apps in their own dock at the bottom (app drawer first)
         dock_ok() {
