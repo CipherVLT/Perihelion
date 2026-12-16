@@ -11,6 +11,7 @@
 #   perihelion-update --shell main     build perihelion-shell's main branch instead of the pin
 #   perihelion-update --shell COMMIT   ... or that commit (the full 40-character hash)
 #   perihelion-update --force          update even when nothing changed
+#   perihelion-update --branch NAME    use that Perihelion branch instead of main (testing)
 #   perihelion-update --no-restart     leave the running bar, shell and drawer alone
 #
 # How: the Perihelion repository's main branch is fetched (git, HTTPS) into a
@@ -70,6 +71,8 @@ while (($#)); do
         --pause) pause=1 ;;
         --shell) shift; [[ $# -gt 0 ]] || die "--shell needs 'main' or a commit"; shell_ref=$1 ;;
         --shell=*) shell_ref=${1#--shell=} ;;
+        --branch) shift; [[ $# -gt 0 ]] || die "--branch needs a name"; BRANCH=$1 ;;
+        --branch=*) BRANCH=${1#--branch=} ;;
         --system) system=1 ;;
         -h | --help) usage; exit 0 ;;
         *) die "unknown option $1 (see --help)" ;;
@@ -79,6 +82,7 @@ done
 if [[ -n ${shell_ref} && ${shell_ref} != main && ! ${shell_ref} =~ ^[0-9a-f]{40}$ ]]; then
     die "--shell takes 'main' or a full 40-character commit hash"
 fi
+[[ ${BRANCH} =~ ^[A-Za-z0-9._/-]+$ && ${BRANCH} != -* ]] || die "bad --branch name"
 [[ -f "${SHARE}/perihelionbar.ref" ]] || die "this is not a Perihelion Linux install (${SHARE}/perihelionbar.ref missing)"
 command -v git >/dev/null || die "git is missing (sudo dnf install git-core)"
 
@@ -151,7 +155,7 @@ finish() {
 }
 trap finish EXIT
 
-args=(--system)
+args=(--system --branch "${BRANCH}")
 [[ -z ${shell_ref} ]] || args+=(--shell "${shell_ref}")
 ((force)) && args+=(--force)
 self=$(command -v perihelion-update || readlink -f "$0")

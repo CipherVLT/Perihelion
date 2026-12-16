@@ -47,6 +47,7 @@ it says "Already up to date" and stops.
 | `perihelion-update --force` | Rebuild even if nothing changed. |
 | `perihelion-update --shell main` | Build perihelion-shell's `main` branch instead of the pinned commit (for testing a shell change before it is pinned). |
 | `perihelion-update --shell <commit>` | Build that perihelion-shell commit (full 40-character hash). |
+| `perihelion-update --branch <name>` | Use that Perihelion branch instead of `main` (for testing a change before it is merged). |
 | `perihelion-update --no-restart` | Leave the running bar and shell alone; the new ones start at the next login. |
 
 A user timer, `perihelion-update-check.timer`, checks once a day and shows a
