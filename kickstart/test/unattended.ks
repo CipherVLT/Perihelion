@@ -89,6 +89,47 @@ TTYVHangup=no
 WantedBy=multi-user.target
 UNIT
 systemctl enable perihelion-boottest.service
+# When does /etc/ld.so.cache get the wrong SELinux label? (Dec 2026: etc_t
+# on installed systems, no login screen.) Its label and time on every boot:
+# before the root is remounted (before Perihelion's fix) and after sysinit.
+cat > /usr/local/libexec/perihelion-boottest-ldcache <<'SCRIPT'
+#!/bin/sh
+o() { printf 'PERIHELION-BOOTTEST: ldcache[%s]: %s\n' "$1" "$2"; }
+o "$1" "boot $(cut -c1-8 /proc/sys/kernel/random/boot_id) up $(cut -d' ' -f1 /proc/uptime)s root $(findmnt -no OPTIONS / | cut -d, -f1) autorelabel=$([ -e /.autorelabel ] && echo pending || echo no)"
+o "$1" "$(ls -Z --full-time /etc/ld.so.cache 2>&1)"
+for l in /usr/sbin/ldconfig /usr/bin/ldconfig /sbin/ldconfig; do [ -e "$l" ] && o "$1" "$(ls -lZ "$l" 2>&1)"; done
+o "$1" "/etc/.updated $(stat -c %y /etc/.updated 2>&1); /usr $(stat -c %y /usr)"
+exit 0
+SCRIPT
+chmod 0755 /usr/local/libexec/perihelion-boottest-ldcache
+for when in early late; do
+    if [ "$when" = early ]; then
+        order='After=systemd-fsck-root.service
+Before=systemd-remount-fs.service perihelion-ldcache-label-early.service local-fs-pre.target'
+        target=local-fs-pre.target
+    else
+        order='After=ldconfig.service perihelion-ldcache-label.service systemd-remount-fs.service
+Before=sysinit.target'
+        target=sysinit.target
+    fi
+    cat > /etc/systemd/system/perihelion-boottest-ldcache-${when}.service <<UNIT
+[Unit]
+Description=Boot test: /etc/ld.so.cache label (${when})
+DefaultDependencies=no
+${order}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/perihelion-boottest-ldcache ${when}
+StandardOutput=tty
+TTYPath=/dev/ttyS1
+TTYVHangup=no
+
+[Install]
+WantedBy=${target}
+UNIT
+    systemctl enable perihelion-boottest-ldcache-${when}.service
+done
 # Which display server the login screen tries first in this test
 # (render-ks.sh fills it in; the wayland run exercises the watchdog's switch).
 /usr/libexec/perihelion-greeter-mode @TEST_GREETER@

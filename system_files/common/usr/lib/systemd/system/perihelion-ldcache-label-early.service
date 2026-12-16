@@ -1,0 +1,19 @@
+[Unit]
+Description=Fix /etc/ld.so.cache's SELinux label before the root is remounted
+Documentation=file:///usr/libexec/perihelion-ldcache-label
+# A wrong label left by the last boot makes systemd-remount-fs fail (the
+# root stays read-only) and then logind, sshd and auditd: no login screen.
+DefaultDependencies=no
+ConditionSecurity=selinux
+ConditionPathExists=/etc/ld.so.cache
+After=systemd-fsck-root.service
+Before=systemd-remount-fs.service local-fs-pre.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/perihelion-ldcache-label --early
+StandardOutput=journal+console
+
+[Install]
+WantedBy=local-fs-pre.target

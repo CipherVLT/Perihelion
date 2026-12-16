@@ -1,21 +1,18 @@
 [Unit]
 Description=Keep /etc/ld.so.cache's SELinux label (logind, sshd and auditd need it)
-# With Fedora 45's updates of mid-December 2026 the dynamic linker cache came
-# back from a boot labeled etc_t instead of ld_so_cache_t. Every confined
-# service that loads a library was then refused ("avc: denied { map } ...
-# /etc/ld.so.cache") and failed: systemd-logind among them, so SDDM never
-# showed a login screen. Put the label right before those services start,
-# whatever rewrote the file. restorecon only changes it when it is wrong.
+Documentation=file:///usr/libexec/perihelion-ldcache-label
+# After ldconfig.service rebuilt the cache this boot (it does after package
+# updates), before the services that need it. See the script for the why.
 DefaultDependencies=no
 ConditionSecurity=selinux
 ConditionPathExists=/etc/ld.so.cache
-After=local-fs.target ldconfig.service selinux-autorelabel.service
+After=local-fs.target systemd-remount-fs.service ldconfig.service selinux-autorelabel.service
 Before=sysinit.target shutdown.target
 Conflicts=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/sbin/restorecon -v -F /etc/ld.so.cache
+ExecStart=/usr/libexec/perihelion-ldcache-label
 StandardOutput=journal+console
 
 [Install]

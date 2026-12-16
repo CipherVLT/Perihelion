@@ -1,0 +1,43 @@
+#!/bin/sh
+# Keep /etc/ld.so.cache labeled ld_so_cache_t (SELinux).
+#
+# Fedora 45, December 2026: fresh installs came up with the dynamic linker
+# cache labeled etc_t. Every confined service that maps it is then refused
+# (avc: denied { map } ... /etc/ld.so.cache), systemd-remount-fs among them,
+# so the root file system stays read-only and logind, sshd and auditd fail:
+# no login screen. Run by:
+#   perihelion-ldcache-label-early.service  --early, before systemd-remount-fs:
+#       a label left wrong by the last boot. The root is still read-only
+#       there, so it is remounted read-write first (only when the label is
+#       wrong; systemd-remount-fs then applies fstab's options as usual).
+#   perihelion-ldcache-label.service        after ldconfig.service rebuilt it
+#   perihelion-ldcache-label.path           whenever it is rewritten (dnf)
+# Does nothing when the label is right.
+f=/etc/ld.so.cache
+want=ld_so_cache_t
+[ -e "$f" ] || exit 0
+ctx=$(stat -c %C "$f" 2>/dev/null) || exit 0
+case $ctx in *":$want:"*) exit 0 ;; esac
+echo "perihelion-ldcache-label: $f is labeled $ctx; it must be $want"
+
+if [ "${1:-}" = --early ] && findmnt -no OPTIONS / | tr ',' '\n' | grep -qx ro; then
+    # Not /usr/bin/mount: it runs confined (mount_t) and fails on this very
+    # label, like systemd-remount-fs. A mount(2) call from this service runs
+    # as init_t, which may remount. MS_REMOUNT = 32, no MS_RDONLY: read-write.
+    if python3 -I -c 'import ctypes, sys
+libc = ctypes.CDLL(None, use_errno=True)
+sys.exit(0 if libc.mount(b"none", b"/", None, 32, None) == 0 else ctypes.get_errno())'; then
+        echo "perihelion-ldcache-label: remounted / read-write to fix the label"
+    else
+        echo "perihelion-ldcache-label: could not remount / read-write (errno $?)"
+    fi
+fi
+
+restorecon -F "$f" 2>&1
+case $(stat -c %C "$f" 2>/dev/null) in
+    *":$want:"*) ;;
+    *) chcon "system_u:object_r:$want:s0" "$f" 2>&1 ;;
+esac
+ctx=$(stat -c %C "$f" 2>/dev/null)
+echo "perihelion-ldcache-label: $f is now labeled $ctx"
+case $ctx in *":$want:"*) exit 0 ;; *) exit 1 ;; esac
