@@ -135,6 +135,11 @@ if grep -aiE 'Base Environment|Software selection|Please make your choice' "${wo
     exit 1
 fi
 grep -aq 'Perihelion' "${work}/install-serial.log" || echo "::notice::no 'Perihelion' on the installer console"
+if grep -aqE '\[perihelion\] (ERROR|%post FAILED|WARN)|kickstart script|ks-script' "${work}/install-serial.log"; then
+    echo "::group::Errors from Perihelion's %post on the installer console"
+    grep -aE '\[perihelion\]|kickstart script|ks-script|Traceback' "${work}/install-serial.log" | tr -d '\r' | tail -n 60
+    echo "::endgroup::"
+fi
 if grep -aq 'PERIHELION-INSTALL:' "${work}/install-serial.log"; then
     echo "::group::What the installer left on the disk (test ISO's report)"
     grep -a 'PERIHELION-INSTALL:' "${work}/install-serial.log" | tr -d '\r'
