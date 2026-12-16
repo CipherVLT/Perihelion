@@ -173,3 +173,25 @@ systemctl enable perihelion-boottest-stall.timer
 /usr/libexec/perihelion-greeter-mode @TEST_GREETER@
 restorecon -RF /usr/local/libexec /etc/systemd/system /etc/sddm.conf.d || true
 %end
+
+# Last: what the installer did, on its serial console (CI shows lines marked
+# PERIHELION-INSTALL). Dec 2026: the units this file enables never ran on
+# the installed system and /etc/ld.so.cache came up labeled etc_t.
+%post --nochroot --interpreter=/usr/bin/bash
+{
+    r=/mnt/sysimage
+    echo "glibc: $(rpm -q --root "$r" glibc selinux-policy-targeted 2>&1 | tr '\n' ' ')"
+    echo "ld.so.cache: $(ls -Z --full-time "$r/etc/ld.so.cache" 2>&1)"
+    echo "installer selinux: $(getenforce 2>&1); target config: $(grep '^SELINUX=' "$r/etc/selinux/config" 2>&1)"
+    echo "autorelabel: $(ls -l "$r/.autorelabel" 2>&1)"
+    echo "default target: $(readlink "$r/etc/systemd/system/default.target" 2>&1)"
+    echo "multi-user wants: $(ls "$r/etc/systemd/system/multi-user.target.wants" 2>&1 | tr '\n' ' ')"
+    echo "display-manager: $(readlink "$r/etc/systemd/system/display-manager.service" 2>&1)"
+    echo "boottest units: $(ls -l "$r"/etc/systemd/system/perihelion-boottest* 2>&1 | tr '\n' ' ')"
+    for f in "$r/root/perihelion-post.log" "$r/root/perihelion-boottest.log"; do
+        echo "--- tail of ${f#$r}"; tail -n 25 "$f" 2>&1
+    done
+    echo "--- %post errors in the installer's log"
+    grep -iE 'ks-script|%post|error' /tmp/program.log /tmp/anaconda.log 2>/dev/null | tail -n 25
+} 2>&1 | sed 's/^/PERIHELION-INSTALL: /' > /dev/ttyS0
+%end
