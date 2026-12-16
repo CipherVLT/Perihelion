@@ -137,7 +137,8 @@ fi
 grep -aq 'Perihelion' "${work}/install-serial.log" || echo "::notice::no 'Perihelion' on the installer console"
 if grep -aqE '\[perihelion\] (ERROR|%post FAILED|WARN)|kickstart script|ks-script' "${work}/install-serial.log"; then
     echo "::group::Errors from Perihelion's %post on the installer console"
-    grep -aE '\[perihelion\]|kickstart script|ks-script|Traceback' "${work}/install-serial.log" | tr -d '\r' | tail -n 60
+    grep -aE '\[perihelion\]|kickstart script|ks-script|Traceback|Problem|resolve|nothing provides|conflict|requires|Curl|Cannot|No match|[Ee]rror|Failed to|Status code|mirror|GPG|signature|Transaction' "${work}/install-serial.log" |
+        grep -avE '^\[ *[0-9.]+\] (audit|systemd)|OK  \]' | tr -d '\r' | tail -n 80
     echo "::endgroup::"
 fi
 if grep -aq 'PERIHELION-INSTALL:' "${work}/install-serial.log"; then
