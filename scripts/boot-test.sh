@@ -135,6 +135,24 @@ if grep -aiE 'Base Environment|Software selection|Please make your choice' "${wo
     exit 1
 fi
 grep -aq 'Perihelion' "${work}/install-serial.log" || echo "::notice::no 'Perihelion' on the installer console"
+if grep -aqE '\[perihelion\] (ERROR|%post FAILED|WARN)|kickstart script|ks-script' "${work}/install-serial.log"; then
+    echo "::group::Errors from Perihelion's %post on the installer console"
+    grep -aE '\[perihelion\]|kickstart script|ks-script|Traceback|Problem|resolve|nothing provides|conflict|requires|Curl|Cannot|No match|[Ee]rror|Failed to|Status code|mirror|GPG|signature|Transaction' "${work}/install-serial.log" |
+        grep -avE '^\[ *[0-9.]+\] (audit|systemd)|OK  \]' | tr -d '\r' | tail -n 80
+    echo "::endgroup::"
+fi
+# Perihelion's %post failed: the installer stops there and powers off as if
+# it had finished, leaving a half-configured system. Fail now, not after a
+# 30-minute boot that cannot reach the login screen.
+if grep -aq '\[perihelion\] %post FAILED' "${work}/install-serial.log"; then
+    echo "::error::boot test (${firmware}): Perihelion's %post failed in the installer (lines above)"
+    exit 1
+fi
+if grep -aq 'PERIHELION-INSTALL:' "${work}/install-serial.log"; then
+    echo "::group::What the installer left on the disk (test ISO's report)"
+    grep -a 'PERIHELION-INSTALL:' "${work}/install-serial.log" | tr -d '\r'
+    echo "::endgroup::"
+fi
 
 echo "::group::First boots (${firmware}: SELinux relabel + reboot, then the login screen)"
 start=${SECONDS}
@@ -144,9 +162,25 @@ timeout --foreground 30m "${common[@]}" "${fw[@]}" "${hdd[@]}" -boot c -serial "
     -serial "file:${work}/report.log" || rc=$?
 echo "boot took $(( (SECONDS - start) / 60 )) min (qemu exit ${rc})"
 echo "::endgroup::"
-echo "::group::Console of the installed system (last 250 lines)"
-sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\x1b\][^\\]*\\//g' "${work}/boot-serial.log" | tr -d '\r' | grep -av '^$' | tail -n 250
+# Audit lines (SELinux denials, unit start/stop records) can fill the whole
+# tail and hide where the boot stopped: the console without them, then a
+# count of the denials by process, permission and file label.
+sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\x1b\][^\\]*\\//g' "${work}/boot-serial.log" | tr -d '\r' | grep -av '^$' > "${work}/boot-console.log" || true
+echo "::group::Console of the installed system (last 250 lines, audit records left out)"
+grep -avE 'audit: type=|audit\([0-9.:]+\)|kauditd_printk_skb' "${work}/boot-console.log" | tail -n 250
 echo "::endgroup::"
+if grep -aq 'PERIHELION-STALL:' "${work}/boot-console.log"; then
+    echo "::group::Why the boot stalled (test ISO's report at 150 s)"
+    grep -a 'PERIHELION-STALL:' "${work}/boot-console.log" | sed 's/^.*\(PERIHELION-\)/\1/'
+    echo "::endgroup::"
+fi
+if grep -aq 'avc:  denied' "${work}/boot-console.log"; then
+    echo "::group::SELinux denials on the installed system (count, process, permission, path, label, enforcing)"
+    grep -ao 'avc:  denied.*' "${work}/boot-console.log" |
+        sed -E 's/.*denied +\{ ([^}]*)\}.*comm="([^"]*)".*/\2 {\1}&/; s/^([^{]*\{[^}]*\}).*(path|name)="([^"]*)".*tcontext=([^ ]*).*permissive=([01]).*/\1 \3 \4 permissive=\5/' |
+        sort | uniq -c | sort -rn | head -n 30
+    echo "::endgroup::"
+fi
 echo "Report (second serial port):"
 cat "${work}/report.log" 2>/dev/null || echo "  (empty)"
 

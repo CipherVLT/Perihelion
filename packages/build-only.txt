@@ -1,0 +1,21 @@
+# Only to build Perihelion Shell during the install (build/install-perihelionbar.sh);
+# removed again right after the build (PERIHELION_IN_INSTALLER=1).
+#
+# Installed here, by the installer's own package transaction, rather than by
+# `dnf5 install` inside %post: since Dec 15 2026 that %post install failed
+# with "Transaction failed: Signature verification failed." in the installer
+# (the same packages verify fine elsewhere), %post stopped half-way and the
+# installed system never reached the login screen. A %post install of
+# packages already present downloads and verifies nothing.
+minisign
+wayland-devel
+wayland-protocols-devel
+freetype-devel
+gdk-pixbuf2-devel
+libxkbcommon-devel
+gtk4-devel
+libadwaita-devel
+glib2-devel
+cairo-devel
+pango-devel
+pam-devel
