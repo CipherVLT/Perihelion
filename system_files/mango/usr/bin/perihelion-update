@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# perihelion-update: bring an installed Perihelion Linux up to date without
+# reinstalling. Perihelion Shell (bar, dock, desktop shell, lock screen,
+# Settings, perihelion-theme, the app drawer) is rebuilt from source at the
+# commit Perihelion pins, Perihelion's own files under /usr are refreshed,
+# and the running session picks it all up. Fedora's packages are `sudo dnf
+# upgrade`, as always. Details: /usr/share/doc/perihelion/updating.md.
+#
+#   perihelion-update                  update (asks for your password), restart the shell
+#   perihelion-update --check          is there an update? (exit 0: up to date, 10: update available)
+#   perihelion-update --shell main     build perihelion-shell's main branch instead of the pin
+#   perihelion-update --shell COMMIT   ... or that commit (the full 40-character hash)
+#   perihelion-update --force          update even when nothing changed
+#   perihelion-update --branch NAME    use that Perihelion branch instead of main (testing)
+#   perihelion-update --no-restart     leave the running bar, shell and drawer alone
+#
+# How: the Perihelion repository's main branch is fetched (git, HTTPS) into a
+# new folder in /var/tmp and its build/update-system.sh runs as root, the same
+# build steps the ISO's installer runs. Log: /var/log/perihelion-update.log.
+set -euo pipefail
+# The update replaces this file; bash reads a script as it runs, so all of
+# it is read (this one block) before anything runs.
+{
+REPO=${PERIHELION_UPDATE_REPO:-https://github.com/CipherVLT/Perihelion.git}
+BRANCH=${PERIHELION_UPDATE_BRANCH:-main}
+SHELL_REPO=${PERIHELION_UPDATE_SHELL_REPO:-https://github.com/CipherVLT/perihelion-shell.git}
+SHARE=${PERIHELION_SHARE:-/usr/share/perihelion}
+LOG=${PERIHELION_UPDATE_LOG:-/var/log/perihelion-update.log}
+STATE="${XDG_STATE_HOME:-${HOME:-/root}/.local/state}/perihelion"
+UP_TO_DATE=3   # --system: nothing to do
+
+say() { printf '\033[1;34m::\033[0m %s\n' "$*"; }
+die() { printf 'perihelion-update: %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+
+installed() { sed -n "s/^$1=//p" "${SHARE}/release" 2>/dev/null | tail -n1; }
+
+# remote_commit URL BRANCH
+remote_commit() {
+    local out
+    out=$(git ls-remote "$1" "refs/heads/$2" 2>/dev/null) || return 1
+    out=${out%%[[:space:]]*}
+    [[ ${out} =~ ^[0-9a-f]{40}$ ]] || return 1
+    printf '%s\n' "${out}"
+}
+
+# same_commit A B: equal, or one a prefix of the other (the ISO records a short hash).
+same_commit() {
+    local a=${1%-modified} b=${2%-modified}
+    [[ -n ${a} && -n ${b} && ${a} != unknown && ${b} != unknown ]] || return 1
+    [[ ${a} == "${b}"* || ${b} == "${a}"* ]]
+}
+
+notify() {
+    if command -v notify-send >/dev/null; then
+        notify-send -a "Perihelion" -i system-software-update "$1" "$2" || true
+    elif command -v gdbus >/dev/null; then
+        gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+            --method org.freedesktop.Notifications.Notify "Perihelion" 0 system-software-update "$1" "$2" '[]' '{}' 5000 \
+            >/dev/null 2>&1 || true
+    fi
+}
+
+check=0 notify_flag=0 force=0 restart=1 system=0 shell_ref= pause=0
+while (($#)); do
+    case $1 in
+        --check) check=1 ;;
+        --notify) notify_flag=1 ;;
+        --force) force=1 ;;
+        --no-restart) restart=0 ;;
+        --pause) pause=1 ;;
+        --shell) shift; [[ $# -gt 0 ]] || die "--shell needs 'main' or a commit"; shell_ref=$1 ;;
+        --shell=*) shell_ref=${1#--shell=} ;;
+        --branch) shift; [[ $# -gt 0 ]] || die "--branch needs a name"; BRANCH=$1 ;;
+        --branch=*) BRANCH=${1#--branch=} ;;
+        --system) system=1 ;;
+        -h | --help) usage; exit 0 ;;
+        *) die "unknown option $1 (see --help)" ;;
+    esac
+    shift
+done
+if [[ -n ${shell_ref} && ${shell_ref} != main && ! ${shell_ref} =~ ^[0-9a-f]{40}$ ]]; then
+    die "--shell takes 'main' or a full 40-character commit hash"
+fi
+[[ ${BRANCH} =~ ^[A-Za-z0-9._/-]+$ && ${BRANCH} != -* ]] || die "bad --branch name"
+[[ -f "${SHARE}/perihelionbar.ref" ]] || die "this is not a Perihelion Linux install (${SHARE}/perihelionbar.ref missing)"
+command -v git >/dev/null || die "git is missing (sudo dnf install git-core)"
+
+# --- --check: one ls-remote, no root -----------------------------------------------------
+if ((check)); then
+    latest=$(remote_commit "${REPO}" "${BRANCH}") || die "could not reach ${REPO}"
+    have=$(installed PERIHELION_COMMIT)
+    if same_commit "${have}" "${latest}"; then
+        ((notify_flag)) || echo "Perihelion is up to date (${latest:0:7})."
+        exit 0
+    fi
+    echo "Perihelion update available: ${have:-unknown} -> ${latest:0:7}. Run: perihelion-update"
+    if ((notify_flag)); then
+        mkdir -p "${STATE}"
+        # one notification per new commit
+        if [[ $(cat "${STATE}/update-notified" 2>/dev/null) != "${latest}" ]]; then
+            notify "Perihelion update available" "Open “Update Perihelion” in the app drawer, or run perihelion-update in a terminal."
+            printf '%s\n' "${latest}" > "${STATE}/update-notified"
+        fi
+    fi
+    exit 10
+fi
+
+# --- --system: the root part ---------------------------------------------------------------
+if ((system)); then
+    [[ ${EUID} -eq 0 ]] || die "--system runs as root"
+    exec 9>"${PERIHELION_UPDATE_LOCK:-/run/perihelion-update.lock}"
+    flock -n 9 || die "another perihelion-update is running"
+    exec > >(tee -a "${LOG}") 2>&1
+    echo "=== perihelion-update $(date -u +%FT%TZ) ==="
+    work=$(mktemp -d /var/tmp/perihelion-update-src.XXXXXX)
+    trap 'rm -rf "${work}"' EXIT
+    say "Fetching Perihelion (${BRANCH})"
+    git -C "${work}" init -q src
+    git -C "${work}/src" remote add origin "${REPO}"
+    for try in 1 2 3; do
+        git -C "${work}/src" fetch -q --depth 1 origin "refs/heads/${BRANCH}" && break
+        ((try < 3)) || die "could not fetch ${REPO}"
+        sleep $((try * 5))
+    done
+    git -C "${work}/src" checkout -q --detach FETCH_HEAD
+    commit=$(git -C "${work}/src" rev-parse HEAD)
+    [[ -f "${work}/src/build/update-system.sh" ]] || die "this Perihelion version has no build/update-system.sh"
+    pin=$(tr -d '[:space:]' < "${work}/src/build/refs/perihelionbar.ref")
+    case ${shell_ref} in
+        "") want=${pin} ;;
+        main) want=$(remote_commit "${SHELL_REPO}" main) || die "could not reach ${SHELL_REPO}" ;;
+        *) want=${shell_ref} ;;
+    esac
+    have_shell=$(tr -d '[:space:]' < "${SHARE}/perihelionbar.ref")
+    if ((!force)) && same_commit "$(installed PERIHELION_COMMIT)" "${commit}" && [[ ${have_shell} == "${want}" ]]; then
+        say "Already up to date (Perihelion ${commit:0:7}, shell ${want:0:7})."
+        exit "${UP_TO_DATE}"
+    fi
+    say "Updating to Perihelion ${commit:0:7}, shell ${want:0:7} (was shell ${have_shell:0:7})"
+    say "The shell is built from source: this takes a few minutes."
+    PERIHELION_SRC="${work}/src" PERIHELION_FLAVOR=mango PERIHELION_COMMIT="${commit}" \
+        PERIHELIONBAR_REF_OVERRIDE="${want}" bash "${work}/src/build/update-system.sh"
+    exit 0
+fi
+
+# --- the user part ---------------------------------------------------------------------------
+finish() {
+    local rc=$?
+    if ((pause)); then
+        echo
+        read -r -p "Press Enter to close." _ || true
+    fi
+    exit "${rc}"
+}
+trap finish EXIT
+
+args=(--system --branch "${BRANCH}")
+[[ -z ${shell_ref} ]] || args+=(--shell "${shell_ref}")
+((force)) && args+=(--force)
+self=$(command -v perihelion-update || readlink -f "$0")
+if [[ ${EUID} -eq 0 ]]; then
+    runner=()
+elif [[ -t 0 ]] && command -v sudo >/dev/null; then
+    say "Your password is needed to update the system."
+    runner=(sudo)
+elif command -v pkexec >/dev/null; then
+    runner=(pkexec)
+else
+    die "run it in a terminal: sudo is needed"
+fi
+set +e
+"${runner[@]}" "${self}" "${args[@]}"
+rc=$?
+set -e
+if ((rc == UP_TO_DATE)); then
+    exit 0
+elif ((rc != 0)); then
+    die "the update failed (exit ${rc}); nothing was restarted. Log: ${LOG}"
+fi
+rm -f "${STATE}/update-notified"
+# The daily check (new with the first update on older installs): start it now.
+if [[ ${EUID} -ne 0 ]]; then
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+    systemctl --user start perihelion-update-check.timer >/dev/null 2>&1 || true
+fi
+
+if ((!restart)) || [[ ${EUID} -eq 0 ]]; then
+    say "Updated. Log out and back in (or run perihelion-update --force later) to use the new shell."
+    exit 0
+fi
+if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
+    say "Updated. Not in the Perihelion session: the new shell starts at your next login."
+    exit 0
+fi
+say "Restarting the bar, dock, desktop shell and app drawer"
+# The colors the theme writes (terminal, fastfetch, btop...) with the new
+# perihelion-theme, from the current wallpaper.
+perihelion-theme >/dev/null 2>&1 || true
+# Bar and dock: perihelion-bar-start stops every copy and starts one of each.
+setsid -f perihelion-bar-start >/dev/null 2>&1 < /dev/null
+pkill -f '^(/usr/bin/)?perihelion(bar)?-shell( |$)' 2>/dev/null || true
+for _ in $(seq 1 20); do
+    pgrep -f '^(/usr/bin/)?perihelion(bar)?-shell( |$)' >/dev/null || break
+    sleep 0.1
+done
+setsid -f perihelion-shell >/dev/null 2>&1 < /dev/null
+appdrawer restart >/dev/null 2>&1 || true
+say "Done. Installed: Perihelion $(installed PERIHELION_COMMIT | head -c 7), shell $(head -c 7 "${SHARE}/perihelionbar.ref")."
+exit 0
+}

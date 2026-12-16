@@ -181,6 +181,110 @@ seed_drawer() {
     done
 }
 
+# set_bar_font
+# perihelionbar draws text with one TTF file; point the shipped bar and shell
+# configs at the installed JetBrainsMono Nerd Font (perihelionbar's own
+# default is Arch's path). Regular weight by file name (fontconfig style
+# matching picked ExtraBold). Run by flavor-mango.sh and update-system.sh,
+# after system_files put the @FONT_PATH@ templates in place.
+set_bar_font() {
+    local share=${PERIHELION_SHARE:-/usr/share/perihelion} font f
+    font=$(fc-list --format '%{file}\n' | grep -m1 '/JetBrainsMonoNerdFont-Regular\.ttf$' || true)
+    [[ -n "${font}" && -f "${font}" ]] || die "JetBrainsMono Nerd Font not found (needed by perihelionbar)"
+    log "perihelionbar font ${font}"
+    for f in "${share}/perihelionbar/config.json" "${share}/perihelionbar/shell.json"; do
+        sed -i "s|@FONT_PATH@|${font}|" "${f}"
+        grep -q "\"font_path\": \"${font}\"" "${f}" || die "could not set the font_path in ${f}"
+        chmod 644 "${f}"
+    done
+}
+
+# user_default_pairs
+# Every file %post copies from /usr/share/perihelion into the home folders
+# (seed_user_file in common-post.sh and flavor-mango.sh): "<path under
+# /usr/share/perihelion> <path under the home folder>". The app drawer's
+# files (quickshell/appdrawer/*.qml, *.sh) are handled by
+# refresh_user_defaults on their own. scripts/check-update-seeds.sh keeps
+# this list complete. Left out on purpose: the drawer's favourites.json
+# (the user's pins, never a default to follow).
+user_default_pairs() {
+    cat <<'EOF'
+gtk/settings.ini .config/gtk-3.0/settings.ini
+gtk/settings.ini .config/gtk-4.0/settings.ini
+qt6ct/qt6ct.conf .config/qt6ct/qt6ct.conf
+cava/config .config/cava/config
+fastfetch/config.jsonc .config/fastfetch/config.jsonc
+perihelionbar/config.json .config/perihelionbar/config.json
+perihelionbar/shell.json .config/perihelionbar/shell.json
+perihelionbar/matugen.json .config/perihelionbar/matugen.json
+perihelionbar/cava.conf .config/perihelionbar/cava.conf
+perihelionbar/widgets-disabled .config/perihelionbar/widgets-disabled
+perihelionbar/wallpaper-dirs .config/perihelionbar/wallpaper-dirs
+fuzzel/fuzzel.ini .config/fuzzel/fuzzel.ini
+btop/btop.conf .config/btop/btop.conf
+kitty/kitty.conf .config/kitty/kitty.conf
+EOF
+}
+
+# user_homes
+# "<user> <home>" for every regular account (regular_users).
+user_homes() {
+    local user
+    while read -r user; do
+        [[ -n "${user}" ]] && printf '%s %s\n' "${user}" "$(getent passwd "${user}" | cut -d: -f6)"
+    done < <(regular_users)
+}
+
+# refresh_user_defaults OLD_SHARE
+# After an update (update-system.sh): OLD_SHARE is a copy of
+# /usr/share/perihelion from before it. A home folder's copy of a default
+# that is still byte-for-byte the old default was never changed by its
+# user, so it is replaced with the new one; a copy that differs is the
+# user's own and stays (and is listed). Missing copies are not created,
+# except the app drawer's files: its QML is one program, and a new or
+# missing file breaks it. /etc/skel (new accounts) follows the same rule.
+refresh_user_defaults() {
+    local old=$1 share=${PERIHELION_SHARE:-/usr/share/perihelion} skel=${PERIHELION_SKEL:-/etc/skel}
+    local user home group src rel f name mode n_new=0 n_kept=0
+    local drawer="${share}/quickshell/appdrawer"
+    # _refresh_one OWNER GROUP NEW OLD DEST MODE ADD_MISSING
+    _refresh_one() {
+        local owner=$1 grp=$2 new=$3 prev=$4 dest=$5 m=$6 add=$7 d
+        [[ -f "${new}" ]] || return 0
+        if [[ ! -e "${dest}" && ! -L "${dest}" ]]; then
+            [[ ${add} == 1 && -d "$(dirname "${dest}")" ]] || return 0
+        elif [[ -L "${dest}" ]] || ! cmp -s "${dest}" "${prev}"; then
+            # changed by its user (or no old default to compare with)
+            cmp -s "${dest}" "${new}" || { log "kept (yours): ${dest}"; n_kept=$((n_kept + 1)); }
+            return 0
+        fi
+        cmp -s "${dest}" "${new}" && return 0
+        d=$(dirname "${dest}")
+        install -m"${m}" "${new}" "${dest}"
+        [[ -z "${owner}" ]] || chown "${owner}:${grp}" "${dest}"
+        log "updated: ${dest}"
+        n_new=$((n_new + 1))
+    }
+    while read -r user home; do
+        if [[ ${user} == - ]]; then group=; else group=$(id -gn "${user}"); fi
+        [[ -d "${home}" ]] || continue
+        while read -r src rel; do
+            [[ -n "${src}" ]] || continue
+            _refresh_one "${user#-}" "${group}" "${share}/${src}" "${old}/${src}" "${home}/${rel}" 644 0
+        done < <(user_default_pairs)
+        for f in "${drawer}"/*.qml "${drawer}"/*.sh; do
+            [[ -f "${f}" ]] || continue
+            name=${f##*/}
+            mode=644
+            [[ ${name} == *.sh ]] && mode=755
+            _refresh_one "${user#-}" "${group}" "${f}" "${old}/quickshell/appdrawer/${name}" \
+                "${home}/.config/quickshell/appdrawer/${name}" "${mode}" 1
+        done
+    done < <(printf -- '- %s\n' "${skel}"; user_homes)
+    unset -f _refresh_one
+    log "home folders: ${n_new} default(s) updated, ${n_kept} of your own kept"
+}
+
 # Retry a command a few times (mirrors and ziglang.org time out now and then).
 retry() {
     local try
