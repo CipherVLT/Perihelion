@@ -186,11 +186,6 @@ chmod 0755 /usr/libexec/perihelion-auto-timezone
 chmod 0755 /usr/libexec/perihelion-system-settings  # Perihelion Settings' Boot and Login pages
 /usr/libexec/perihelion-auto-timezone --install || true
 systemctl enable perihelion-auto-timezone.service
-# /etc/ld.so.cache must stay ld_so_cache_t or logind, sshd and auditd fail
-# and SDDM never starts (Fedora 45, December 2026): checked every boot
-# (before the root is remounted, and after ldconfig) and whenever the file
-# is rewritten. /usr/libexec/perihelion-ldcache-label has the details.
-systemctl enable perihelion-ldcache-label-early.service perihelion-ldcache-label.service perihelion-ldcache-label.path
 # Internet time (chrony), and a hardware clock in UTC like Fedora's default,
 # so the clock is right from boot. A PC that also boots Windows keeps a
 # local-time hardware clock, which is what Windows expects.

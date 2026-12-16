@@ -141,6 +141,13 @@ if grep -aqE '\[perihelion\] (ERROR|%post FAILED|WARN)|kickstart script|ks-scrip
         grep -avE '^\[ *[0-9.]+\] (audit|systemd)|OK  \]' | tr -d '\r' | tail -n 80
     echo "::endgroup::"
 fi
+# Perihelion's %post failed: the installer stops there and powers off as if
+# it had finished, leaving a half-configured system. Fail now, not after a
+# 30-minute boot that cannot reach the login screen.
+if grep -aq '\[perihelion\] %post FAILED' "${work}/install-serial.log"; then
+    echo "::error::boot test (${firmware}): Perihelion's %post failed in the installer (lines above)"
+    exit 1
+fi
 if grep -aq 'PERIHELION-INSTALL:' "${work}/install-serial.log"; then
     echo "::group::What the installer left on the disk (test ISO's report)"
     grep -a 'PERIHELION-INSTALL:' "${work}/install-serial.log" | tr -d '\r'
@@ -164,7 +171,7 @@ grep -avE 'audit: type=|audit\([0-9.:]+\)|kauditd_printk_skb' "${work}/boot-cons
 echo "::endgroup::"
 if grep -aq 'PERIHELION-STALL:' "${work}/boot-console.log"; then
     echo "::group::Why the boot stalled (test ISO's report at 150 s)"
-    grep -a 'PERIHELION-STALL:\|ldcache\[' "${work}/boot-console.log" | sed 's/^.*\(PERIHELION-\)/\1/'
+    grep -a 'PERIHELION-STALL:' "${work}/boot-console.log" | sed 's/^.*\(PERIHELION-\)/\1/'
     echo "::endgroup::"
 fi
 if grep -aq 'avc:  denied' "${work}/boot-console.log"; then

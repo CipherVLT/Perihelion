@@ -57,7 +57,7 @@ rm -rf /var/tmp/perihelion
 cp -a "${repo_dir}" /var/tmp/perihelion
 rm -rf /var/tmp/perihelion/.git /var/tmp/perihelion/out
 printf 'PERIHELION_COMMIT=%s\n' "${PERIHELION_COMMIT:-test}" > /var/tmp/perihelion/BUILD
-export PERIHELION_SRC=/var/tmp/perihelion PERIHELION_FLAVOR="${flavor}"
+export PERIHELION_SRC=/var/tmp/perihelion PERIHELION_FLAVOR="${flavor}" PERIHELION_IN_INSTALLER=1
 bash "${PERIHELION_SRC}/build/common-post.sh"
 bash "${PERIHELION_SRC}/build/flavor-${flavor}.sh"
 bash -c "source ${PERIHELION_SRC}/build/lib.sh && refresh_icon_caches"
@@ -75,6 +75,11 @@ echo "::endgroup::"
 
 echo "::group::Checks"
 fail=0
+# The build packages came with the install (packages/build-only.txt) and
+# are gone again after the shell build.
+for p in $(sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' "${repo_dir}/packages/build-only.txt"); do
+    if rpm -q --quiet "${p}"; then echo "FAIL  build-only package still installed: ${p}"; fail=1; fi
+done
 check() { if "$@"; then echo "  ok    $*"; else echo "  FAIL  $*"; fail=1; fi; }
 # Mango: the build seeds no ~/.config/mango, in /etc/skel or for the tester;
 # perihelion-session writes it at the first login. Give the tester that
@@ -281,11 +286,6 @@ check rpm -q chrony
 check test -L /etc/systemd/system/multi-user.target.wants/chronyd.service
 check grep -qx UTC /etc/adjtime
 check test -L /etc/systemd/system/multi-user.target.wants/perihelion-auto-timezone.service
-# /etc/ld.so.cache's label guard: every boot (before logind & co.) and on rewrites
-check test -L /etc/systemd/system/sysinit.target.wants/perihelion-ldcache-label.service
-check test -L /etc/systemd/system/local-fs-pre.target.wants/perihelion-ldcache-label-early.service
-check test -x /usr/libexec/perihelion-ldcache-label
-check test -L /etc/systemd/system/paths.target.wants/perihelion-ldcache-label.path
 check bash -n /usr/bin/perihelion-doctor
 check test -f /home/tester/.config/fastfetch/config.jsonc
 fastfetch_config_ok() { fastfetch --config /home/tester/.config/fastfetch/config.jsonc --pipe >/dev/null 2>/tmp/ff.err && ! grep -qi error /tmp/ff.err; }

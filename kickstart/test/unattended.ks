@@ -89,45 +89,6 @@ TTYVHangup=no
 WantedBy=multi-user.target
 UNIT
 systemctl enable perihelion-boottest.service
-# When does /etc/ld.so.cache get the wrong SELinux label? (Dec 2026: etc_t
-# on installed systems, no login screen.) Its label and time on every boot:
-# before the root is remounted (before Perihelion's fix) and after sysinit.
-cat > /usr/local/libexec/perihelion-boottest-ldcache <<'SCRIPT'
-#!/bin/sh
-o() { printf 'PERIHELION-BOOTTEST: ldcache[%s]: %s\n' "$1" "$2"; }
-o "$1" "boot $(cut -c1-8 /proc/sys/kernel/random/boot_id) up $(cut -d' ' -f1 /proc/uptime)s root $(findmnt -no OPTIONS / | cut -d, -f1) autorelabel=$([ -e /.autorelabel ] && echo pending || echo no)"
-o "$1" "$(ls -Z --full-time /etc/ld.so.cache 2>&1)"
-for l in /usr/sbin/ldconfig /usr/bin/ldconfig /sbin/ldconfig; do [ -e "$l" ] && o "$1" "$(ls -lZ "$l" 2>&1)"; done
-o "$1" "/etc/.updated $(stat -c %y /etc/.updated 2>&1); /usr $(stat -c %y /usr)"
-exit 0
-SCRIPT
-chmod 0755 /usr/local/libexec/perihelion-boottest-ldcache
-for when in early late; do
-    if [ "$when" = early ]; then
-        order='After=systemd-fsck-root.service
-Before=systemd-remount-fs.service perihelion-ldcache-label-early.service local-fs-pre.target'
-        target=local-fs-pre.target
-    else
-        order='After=ldconfig.service perihelion-ldcache-label.service systemd-remount-fs.service
-Before=sysinit.target'
-        target=sysinit.target
-    fi
-    cat > /etc/systemd/system/perihelion-boottest-ldcache-${when}.service <<UNIT
-[Unit]
-Description=Boot test: /etc/ld.so.cache label (${when})
-DefaultDependencies=no
-${order}
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/libexec/perihelion-boottest-ldcache ${when}
-StandardOutput=journal+console
-
-[Install]
-WantedBy=${target}
-UNIT
-    systemctl enable perihelion-boottest-ldcache-${when}.service
-done
 # If the boot stalls before the reporter starts (no login screen, empty
 # report), say why on the main console at 150 s: queued jobs, failed units,
 # systemd-remount-fs, SELinux. A timer fires whatever other jobs wait on.
@@ -174,9 +135,8 @@ systemctl enable perihelion-boottest-stall.timer
 restorecon -RF /usr/local/libexec /etc/systemd/system /etc/sddm.conf.d || true
 %end
 
-# Last: what the installer did, on its serial console (CI shows lines marked
-# PERIHELION-INSTALL). Dec 2026: the units this file enables never ran on
-# the installed system and /etc/ld.so.cache came up labeled etc_t.
+# Last: what the installer left on the disk, on its serial console (CI shows
+# lines marked PERIHELION-INSTALL). Runs only if every %post before it did.
 %post --nochroot --interpreter=/usr/bin/bash
 {
     r=/mnt/sysimage

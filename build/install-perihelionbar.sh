@@ -34,6 +34,8 @@ rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/perihelionbar-before.txt
 # removing the -devel packages afterwards keeps them). `zig build` also
 # compiles perihelionbar's GTK apps (perihelionbar-welcome, perihelionbar-config), so their
 # headers are needed for the build even though only the bar is installed.
+# In the installer these are all present already (packages/build-only.txt),
+# so this downloads nothing there; on an installed system it fetches them.
 dnf5 install -y --setopt=install_weak_deps=False \
     git-core curl xz minisign pkgconf-pkg-config \
     wayland-devel wayland-protocols-devel freetype-devel gdk-pixbuf2-devel libxkbcommon-devel \
@@ -162,6 +164,15 @@ rm -rf "${work}"
 
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/perihelionbar-after.txt
 mapfile -t build_only < <(comm -13 /tmp/perihelionbar-before.txt /tmp/perihelionbar-after.txt)
+# In the installer the build packages came with the install itself
+# (packages/build-only.txt): remove those too. Never elsewhere: on an
+# installed system (perihelion-update) a -devel package may be the user's.
+if [[ ${PERIHELION_IN_INSTALLER:-0} == 1 && -f "${PERIHELION_SRC}/packages/build-only.txt" ]]; then
+    while read -r name; do
+        [[ -n ${name} ]] && rpm -q --quiet "${name}" && build_only+=("${name}")
+    done < <(sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' "${PERIHELION_SRC}/packages/build-only.txt")
+    mapfile -t build_only < <(printf '%s\n' "${build_only[@]}" | sort -u)
+fi
 if (( ${#build_only[@]} )); then
     log "perihelionbar: removing build-only packages: ${build_only[*]}"
     dnf5 remove -y "${build_only[@]}"
