@@ -880,12 +880,13 @@ PYEOF
     install -m644 -o tester -g tester "${share}/fastfetch/config.jsonc" "${ff}"
     install -m644 "${share}/fastfetch/config.jsonc" /etc/skel/.config/fastfetch/config.jsonc
     # an older drawer file, untouched; a missing one; one the user changed
-    echo '// older' >> "${share}/quickshell/appdrawer/Drawer.qml"
+    printf '\n// older\n' >> "${share}/quickshell/appdrawer/Drawer.qml"
     install -m644 -o tester -g tester "${share}/quickshell/appdrawer/Drawer.qml" "${qs}/Drawer.qml"
     rm -f "${qs}/AppTile.qml"
-    echo '// mine' >> "${qs}/Theme.qml"
-    echo '# mine' >> /home/tester/.config/kitty/kitty.conf
-    echo '# admin' >> /etc/xdg/kitty/kitty.conf
+    # (the drawer's QML files end without a newline: start a new line)
+    printf '\n// mine\n' >> "${qs}/Theme.qml"
+    printf '\n# mine\n' >> /home/tester/.config/kitty/kitty.conf
+    printf '\n# admin\n' >> /etc/xdg/kitty/kitty.conf
     printf '#!/bin/sh\necho older\n' > /usr/bin/perihelion-weather
     rm -f /usr/bin/perihelion-update /usr/share/applications/perihelion-update.desktop
     rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/update-pkgs-before
