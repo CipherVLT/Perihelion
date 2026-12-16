@@ -151,6 +151,11 @@ sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\x1b\][^\\]*\\//g' "${work}/boot-serial.log"
 echo "::group::Console of the installed system (last 250 lines, audit records left out)"
 grep -avE 'audit: type=|audit\([0-9.:]+\)|kauditd_printk_skb' "${work}/boot-console.log" | tail -n 250
 echo "::endgroup::"
+if grep -aq 'PERIHELION-STALL:' "${work}/boot-console.log"; then
+    echo "::group::Why the boot stalled (test ISO's report at 150 s)"
+    grep -a 'PERIHELION-STALL:\|ldcache\[' "${work}/boot-console.log" | sed 's/^.*\(PERIHELION-\)/\1/'
+    echo "::endgroup::"
+fi
 if grep -aq 'avc:  denied' "${work}/boot-console.log"; then
     echo "::group::SELinux denials on the installed system (count, process, permission, path, label, enforcing)"
     grep -ao 'avc:  denied.*' "${work}/boot-console.log" |
