@@ -124,6 +124,15 @@ if [[ ${EUID} -eq 0 ]]; then
     check test "$(tail -n1 "${t}/ran")" = "src=src commit=${peri2} shell=${shell1}"
     check test "$(rc "${cmd}" --no-restart --shell "${shell1:0:9}")" = 1   # short hashes can't be fetched
     check test -z "$(find /var/tmp -maxdepth 1 -name 'perihelion-update-src.*' -newer "${t}/peri" 2>/dev/null)"
+    # --branch reaches the root part: a branch with another pin
+    git_q -C "${t}/peri" checkout -b testing
+    echo "${shell2}" > "${t}/peri/build/refs/perihelionbar.ref"
+    git_q -C "${t}/peri" commit -am pin2
+    git_q -C "${t}/peri" checkout main
+    peri3=$(git -C "${t}/peri" rev-parse testing)
+    check test "$(rc "${cmd}" --no-restart --branch testing)" = 0
+    check test "$(tail -n1 "${t}/ran")" = "src=src commit=${peri3} shell=${shell2}"
+    check test "$(rc "${cmd}" --branch 'x;y')" = 1
     rm -f "${share}/perihelionbar.ref"
     check test "$(rc "${cmd}" --check)" = 1                        # not a Perihelion install
 else
