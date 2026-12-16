@@ -144,9 +144,20 @@ timeout --foreground 30m "${common[@]}" "${fw[@]}" "${hdd[@]}" -boot c -serial "
     -serial "file:${work}/report.log" || rc=$?
 echo "boot took $(( (SECONDS - start) / 60 )) min (qemu exit ${rc})"
 echo "::endgroup::"
-echo "::group::Console of the installed system (last 250 lines)"
-sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\x1b\][^\\]*\\//g' "${work}/boot-serial.log" | tr -d '\r' | grep -av '^$' | tail -n 250
+# Audit lines (SELinux denials, unit start/stop records) can fill the whole
+# tail and hide where the boot stopped: the console without them, then a
+# count of the denials by process, permission and file label.
+sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\x1b\][^\\]*\\//g' "${work}/boot-serial.log" | tr -d '\r' | grep -av '^$' > "${work}/boot-console.log" || true
+echo "::group::Console of the installed system (last 250 lines, audit records left out)"
+grep -avE 'audit: type=|audit\([0-9.:]+\)|kauditd_printk_skb' "${work}/boot-console.log" | tail -n 250
 echo "::endgroup::"
+if grep -aq 'avc:  denied' "${work}/boot-console.log"; then
+    echo "::group::SELinux denials on the installed system (count, process, permission, path, label, enforcing)"
+    grep -ao 'avc:  denied.*' "${work}/boot-console.log" |
+        sed -E 's/.*denied +\{ ([^}]*)\}.*comm="([^"]*)".*/\2 {\1}&/; s/^([^{]*\{[^}]*\}).*(path|name)="([^"]*)".*tcontext=([^ ]*).*permissive=([01]).*/\1 \3 \4 permissive=\5/' |
+        sort | uniq -c | sort -rn | head -n 30
+    echo "::endgroup::"
+fi
 echo "Report (second serial port):"
 cat "${work}/report.log" 2>/dev/null || echo "  (empty)"
 

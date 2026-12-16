@@ -281,6 +281,9 @@ check rpm -q chrony
 check test -L /etc/systemd/system/multi-user.target.wants/chronyd.service
 check grep -qx UTC /etc/adjtime
 check test -L /etc/systemd/system/multi-user.target.wants/perihelion-auto-timezone.service
+# /etc/ld.so.cache's label guard: every boot (before logind & co.) and on rewrites
+check test -L /etc/systemd/system/sysinit.target.wants/perihelion-ldcache-label.service
+check test -L /etc/systemd/system/paths.target.wants/perihelion-ldcache-label.path
 check bash -n /usr/bin/perihelion-doctor
 check test -f /home/tester/.config/fastfetch/config.jsonc
 fastfetch_config_ok() { fastfetch --config /home/tester/.config/fastfetch/config.jsonc --pipe >/dev/null 2>/tmp/ff.err && ! grep -qi error /tmp/ff.err; }
