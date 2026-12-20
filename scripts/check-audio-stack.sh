@@ -71,12 +71,15 @@ if is_installed rtkit; then ok "rtkit is installed"; else fail "rtkit is not ins
 echo "== kernel modules a headset needs"
 kernel_pkgs="$(hard_deps kernel | grep '^kernel' || true)"
 echo "  kernel meta package pulls in: $(tr '\n' ' ' <<<"${kernel_pkgs}")"
-for mod in bluetooth btusb btrtl btintel btbcm btmtk rfcomm bnep snd-usb-audio snd-usbmidi-lib; do
-    own=$(owners "/usr/lib/modules/*/kernel/*/${mod}.ko*" | grep '^kernel' || true)
-    [[ -n "${own}" ]] || own=$(owners "/usr/lib/modules/*/kernel/*/*/${mod}.ko*" | grep '^kernel' || true)
-    [[ -n "${own}" ]] || own=$(owners "/usr/lib/modules/*/kernel/*/*/*/${mod}.ko*" | grep '^kernel' || true)
+# Required: without these a headset cannot work at all. Optional: chip
+# helpers a given adapter may or may not need (some are built in).
+for mod in bluetooth btusb rfcomm snd-usb-audio btrtl btintel btbcm btmtk bnep; do
+    own=$(owners "*/${mod}.ko*" | grep '^kernel' || true)
     if [[ -z "${own}" ]]; then
-        printf '  info  %s: not a separate module file in Fedora (built into the kernel or renamed)\n' "${mod}"
+        case "${mod}" in
+            bluetooth | btusb | rfcomm | snd-usb-audio) fail "${mod}: no kernel package ships ${mod}.ko (the lookup came back empty)" ;;
+            *) printf '  info  %s: no separate module file in Fedora (built in, or renamed)\n' "${mod}" ;;
+        esac
         continue
     fi
     all_in=1
