@@ -157,9 +157,11 @@ while IFS= read -r f; do
         echo "removing old image ${f}"
         rm -f -- "${f}"
     fi
-done < <(find /usr/share/icons/hicolor -path '*/apps/*' \( -name 'perihelionbar-config.*' -o -name 'perihelionbar-welcome.*' \) -type f 2>/dev/null
-         find /usr/share/pixmaps -maxdepth 1 -name 'perihelionbar*' -type f 2>/dev/null
-         find /etc/skel/.local/share/perihelionbar -type f 2>/dev/null)
+# `|| true`: a directory that is not there is not an error, and without it
+# the ERR trap prints a scary "failed" line for the missing skel directory.
+done < <(find /usr/share/icons/hicolor -path '*/apps/*' \( -name 'perihelionbar-config.*' -o -name 'perihelionbar-welcome.*' \) -type f 2>/dev/null || true
+         find /usr/share/pixmaps -maxdepth 1 -name 'perihelionbar*' -type f 2>/dev/null || true
+         find /etc/skel/.local/share/perihelionbar -type f 2>/dev/null || true)
 rm -rf "${work}"
 
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/perihelionbar-after.txt

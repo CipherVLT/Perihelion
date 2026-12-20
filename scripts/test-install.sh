@@ -759,7 +759,9 @@ PY
         drawer_not_at_login() { ! grep -qE '^[[:space:]]*piece appdrawer|appdrawer start' /usr/bin/perihelion-session-start; }
         check drawer_not_at_login
         check grep -q 'on demand: appdrawer' /usr/bin/perihelion-session-start
-        check grep -qx 'launch_daemon' /usr/bin/appdrawer
+        # The command starts the drawer daemon on demand: a bare call, or the
+        # guarded one that follows a restart (appdrawer, after Flatpak installs).
+        check grep -qE '^([[:space:]]*|.*\|\| )launch_daemon$' /usr/bin/appdrawer
         check grep -q 'PERIHELION_DRAWER_IDLE_SEC' /home/tester/.config/quickshell/appdrawer/shell.qml
         check grep -rqx 'bind=SUPER,a,spawn,appdrawer' /home/tester/.config/mango/
         check grep -qx '\~/Pictures/Wallpapers' /home/tester/.config/perihelionbar/wallpaper-dirs
