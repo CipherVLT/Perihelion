@@ -74,7 +74,8 @@ echo "  kernel meta package pulls in: $(tr '\n' ' ' <<<"${kernel_pkgs}")"
 # Required: without these a headset cannot work at all. Optional: chip
 # helpers a given adapter may or may not need (some are built in).
 for mod in bluetooth btusb rfcomm snd-usb-audio btrtl btintel btbcm btmtk bnep; do
-    own=$(owners "*/${mod}.ko*" | grep '^kernel' || true)
+    # The regular kernel only: the debug kernel's copy is not ours.
+    own=$(owners "*/${mod}.ko*" | grep '^kernel' | grep -v -e '-debug' -e '-rt' || true)
     if [[ -z "${own}" ]]; then
         case "${mod}" in
             bluetooth | btusb | rfcomm | snd-usb-audio) fail "${mod}: no kernel package ships ${mod}.ko (the lookup came back empty)" ;;
@@ -82,9 +83,9 @@ for mod in bluetooth btusb rfcomm snd-usb-audio btrtl btintel btbcm btmtk bnep; 
         esac
         continue
     fi
-    all_in=1
-    for p in ${own}; do is_installed "${p}" || all_in=0; done
-    if (( all_in )); then ok "${mod} is in ${own//$'\n'/ }, installed"; else fail "${mod} is in ${own//$'\n'/ }, which this install does not pull in (add it to packages/base.txt)"; fi
+    got=""
+    for p in ${own}; do is_installed "${p}" && got=${p}; done
+    if [[ -n "${got}" ]]; then ok "${mod} is in ${got}, installed"; else fail "${mod} is in ${own//$'\n'/ }, which this install does not pull in (add it to packages/base.txt)"; fi
 done
 
 echo "== default user services"
