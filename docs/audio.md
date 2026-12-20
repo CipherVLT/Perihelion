@@ -18,8 +18,8 @@ no Bluetooth adapter at all; Settings → Bluetooth then says "No Bluetooth
 adapter found". Plug in a USB Bluetooth adapter, or use the receiver.
 
 With the receiver plugged in and the headset in Bluetooth mode (or off), the
-receiver's sound card is still the output, so nothing is heard. That looks like
-"the headset is connected but silent".
+receiver's sound card can still be the selected output, so nothing is heard.
+That looks like "the headset is connected but silent".
 
 ## Logitech G435
 
@@ -28,14 +28,14 @@ receiver's sound card is still the output, so nothing is heard. That looks like
   5 s = receiver, blue for 5 s = Bluetooth).
 - **Bluetooth mode:** hold **power + mute** for 3 seconds; the LED flashes blue
   while it waits to be paired. Pair it in Settings → Bluetooth (needs a
-  Bluetooth adapter in the computer). It remembers one Bluetooth device at a
+  Bluetooth adapter in the computer). It connects to one Bluetooth device at a
   time.
 
 ## Choosing where sound goes
 
-Settings → Sound lists every output and input. The device you pick there is
-remembered; a newly connected headset does not take over by itself, so pick it
-once after connecting (or after switching modes). Bluetooth headsets offer a
+Settings → Sound lists every output and input. If sound stays on another
+device after a headset connects (or after you switch its mode), pick the
+headset there; the choice is remembered. Bluetooth headsets offer a
 music profile (A2DP, output only) and a call profile (HFP/HSP, output and
 microphone, lower quality); choose the call profile when you need the
 microphone.
