@@ -70,6 +70,8 @@ America/Chicago`, then log out and back in.
 
 Run `perihelion-doctor --save` and share `~/perihelion-doctor.txt`.
 
+Headset not working (Bluetooth or a USB receiver)? See [docs/audio.md](docs/audio.md).
+
 ## Keybinds
 
 Your Veyl OS keybind set: Super+Return terminal,
