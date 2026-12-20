@@ -89,8 +89,69 @@ TTYVHangup=no
 WantedBy=multi-user.target
 UNIT
 systemctl enable perihelion-boottest.service
+# If the boot stalls before the reporter starts (no login screen, empty
+# report), say why on the main console at 150 s: queued jobs, failed units,
+# systemd-remount-fs, SELinux. A timer fires whatever other jobs wait on.
+cat > /usr/local/libexec/perihelion-boottest-stall <<'SCRIPT'
+#!/bin/sh
+o() { sed 's/^/PERIHELION-STALL: /'; }
+{
+echo "up $(cut -d' ' -f1 /proc/uptime)s system=$(systemctl is-system-running) default=$(systemctl get-default) selinux=$(getenforce 2>&1)"
+echo "root: $(findmnt -no OPTIONS /)"
+ls -Z --full-time /etc/ld.so.cache
+echo "--- jobs"; systemctl list-jobs --no-legend --no-pager | head -n 40
+echo "--- failed"; systemctl --failed --no-legend --no-pager
+echo "--- sddm"; systemctl status sddm.service --no-pager -n 0 2>&1 | head -n 6
+echo "--- systemd-remount-fs"; journalctl -b -u systemd-remount-fs.service --no-pager -o cat 2>&1 | tail -n 15
+echo "--- warnings"; journalctl -b -p warning --no-pager -o short-monotonic 2>&1 | grep -v 'audit\[\|avc:' | tail -n 40
+} 2>&1 | o
+exit 0
+SCRIPT
+chmod 0755 /usr/local/libexec/perihelion-boottest-stall
+cat > /etc/systemd/system/perihelion-boottest-stall.service <<'UNIT'
+[Unit]
+Description=Boot test: why the boot stalled (test ISOs only)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/perihelion-boottest-stall
+StandardOutput=journal+console
+UNIT
+cat > /etc/systemd/system/perihelion-boottest-stall.timer <<'UNIT'
+[Unit]
+Description=Boot test: report a stalled boot at 150 s (test ISOs only)
+
+[Timer]
+OnBootSec=150s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl enable perihelion-boottest-stall.timer
 # Which display server the login screen tries first in this test
 # (render-ks.sh fills it in; the wayland run exercises the watchdog's switch).
 /usr/libexec/perihelion-greeter-mode @TEST_GREETER@
 restorecon -RF /usr/local/libexec /etc/systemd/system /etc/sddm.conf.d || true
+%end
+
+# Last: what the installer left on the disk, on its serial console (CI shows
+# lines marked PERIHELION-INSTALL). Runs only if every %post before it did.
+%post --nochroot --interpreter=/usr/bin/bash
+{
+    r=/mnt/sysimage
+    echo "glibc: $(rpm -q --root "$r" glibc selinux-policy-targeted 2>&1 | tr '\n' ' ')"
+    echo "ld.so.cache: $(ls -Z --full-time "$r/etc/ld.so.cache" 2>&1)"
+    echo "installer selinux: $(getenforce 2>&1); target config: $(grep '^SELINUX=' "$r/etc/selinux/config" 2>&1)"
+    echo "autorelabel: $(ls -l "$r/.autorelabel" 2>&1)"
+    echo "default target: $(readlink "$r/etc/systemd/system/default.target" 2>&1)"
+    echo "multi-user wants: $(ls "$r/etc/systemd/system/multi-user.target.wants" 2>&1 | tr '\n' ' ')"
+    echo "display-manager: $(readlink "$r/etc/systemd/system/display-manager.service" 2>&1)"
+    echo "boottest units: $(ls -l "$r"/etc/systemd/system/perihelion-boottest* 2>&1 | tr '\n' ' ')"
+    for f in "$r/root/perihelion-post.log" "$r/root/perihelion-boottest.log"; do
+        echo "--- tail of ${f#$r}"; tail -n 25 "$f" 2>&1
+    done
+    echo "--- %post errors in the installer's log"
+    grep -iE 'ks-script|%post|error' /tmp/program.log /tmp/anaconda.log 2>/dev/null | tail -n 25
+} 2>&1 | sed 's/^/PERIHELION-INSTALL: /' > /dev/ttyS0
 %end

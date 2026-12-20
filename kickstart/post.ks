@@ -16,8 +16,14 @@ cp -a /run/install/repo/perihelion /mnt/sysimage/var/tmp/perihelion
 
 %post --erroronfail --log=/root/perihelion-post.log --interpreter=/usr/bin/bash
 set -euo pipefail
+# Errors and warnings also go to the installer's console (and its serial
+# port), not only to the log inside the new system: a failing step is then
+# visible on screen and in CI's boot test.
+exec 2> >(tee -a /dev/console >&2)
+trap 'echo "[perihelion] %post FAILED (exit $?) at line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 export PERIHELION_SRC=/var/tmp/perihelion
 export PERIHELION_FLAVOR=@FLAVOR@
+export PERIHELION_IN_INSTALLER=1
 echo "[perihelion] %post started $(date -u +%FT%TZ)"
 bash "$PERIHELION_SRC/build/common-post.sh"
 bash "$PERIHELION_SRC/build/flavor-@FLAVOR@.sh"
