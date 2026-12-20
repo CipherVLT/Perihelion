@@ -105,6 +105,8 @@ jobs:
         run: python3 scripts/patch-grub.py selftest
       - name: Check every listed package exists
         run: scripts/check-packages.sh "${{ matrix.flavor }}"
+      - name: Headsets (Bluetooth, USB) have everything they need
+        run: scripts/check-audio-stack.sh "${{ matrix.flavor }}"
 
   release:
     name: Prepare "testing" release
