@@ -655,9 +655,22 @@ PY
         check grep -q '"kind": "power"' /home/tester/.config/perihelionbar/config.json
         check test -f /home/tester/.config/fuzzel/fuzzel.ini
         # fastfetch keeps Veyl OS's terminal-color layout; kitty carries the colors
+        # The only 24-bit colors are the Fedora logo's: ring pastel blue (#8aadf4),
+        # F white. perihelion-theme keeps them whatever the wallpaper's accents.
         ff_veyl_ok() { cmp -s /usr/share/perihelion/fastfetch/config.jsonc /home/tester/.config/fastfetch/config.jsonc &&
-            ! grep -q '38;2;' /home/tester/.config/fastfetch/config.jsonc; }
+            [ "$(grep -c '38;2;' /home/tester/.config/fastfetch/config.jsonc)" = 1 ] &&
+            grep -q '"color": { "1": "38;2;138;173;244", "2": "38;2;255;255;255" }' /home/tester/.config/fastfetch/config.jsonc; }
         check ff_veyl_ok
+        # What fastfetch really prints with that config: the Fedora logo's ring in
+        # #8aadf4 and its F white (checked on the logo alone, no system probing).
+        ff_logo_ok() {
+            command -v fastfetch >/dev/null 2>&1 || return 0
+            out=$(fastfetch -c /home/tester/.config/fastfetch/config.jsonc --pipe false --logo-type builtin \
+                --structure Break 2>/dev/null | cat -v) || return 1
+            printf '%s' "$out" | grep -q '38;2;138;173;244' &&
+                printf '%s' "$out" | grep -q '38;2;255;255;255'
+        }
+        check ff_logo_ok
         check grep -qx 'globinclude perihelion-colors.conf' /home/tester/.config/kitty/kitty.conf
         # Bar on top, pinned apps in their own dock at the bottom (app drawer first)
         dock_ok() {
@@ -843,5 +856,86 @@ PY
         ;;
 esac
 echo "::endgroup::"
+
+# --- perihelion-update on the installed system (docs/updating.md) -----------------------
+# An older install is faked, then build/update-system.sh runs exactly as
+# `perihelion-update` runs it (fresh checkout, the pinned shell built again).
+if [[ ${flavor} == mango ]]; then
+    echo "::group::Update rehearsal (perihelion-update)"
+    # shipped with every install: the command, its drawer entry, the daily check
+    check test -x /usr/bin/perihelion-update
+    check test -f /usr/share/applications/perihelion-update.desktop
+    check test -L /etc/systemd/user/timers.target.wants/perihelion-update-check.timer
+    check test -f /usr/share/doc/perihelion/updating.md
+    share=/usr/share/perihelion ff=/home/tester/.config/fastfetch/config.jsonc
+    qs=/home/tester/.config/quickshell/appdrawer
+    # an older fastfetch default (no logo colors), untouched by its user
+    python3 - "${share}/fastfetch/config.jsonc" <<'PYEOF'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+s2 = re.sub(r',\n[ \t]*"color": \{ "1": "[^"]*", "2": "[^"]*" \}', "", s)
+assert s2 != s, "the shipped fastfetch config has no logo colors"
+open(p, "w").write(s2)
+PYEOF
+    install -m644 -o tester -g tester "${share}/fastfetch/config.jsonc" "${ff}"
+    install -m644 "${share}/fastfetch/config.jsonc" /etc/skel/.config/fastfetch/config.jsonc
+    # an older drawer file, untouched; a missing one; one the user changed
+    printf '\n// older\n' >> "${share}/quickshell/appdrawer/Drawer.qml"
+    install -m644 -o tester -g tester "${share}/quickshell/appdrawer/Drawer.qml" "${qs}/Drawer.qml"
+    rm -f "${qs}/AppTile.qml"
+    # (the drawer's QML files end without a newline: start a new line)
+    printf '\n// mine\n' >> "${qs}/Theme.qml"
+    printf '\n# mine\n' >> /home/tester/.config/kitty/kitty.conf
+    printf '\n# admin\n' >> /etc/xdg/kitty/kitty.conf
+    printf '#!/bin/sh\necho older\n' > /usr/bin/perihelion-weather
+    rm -f /usr/bin/perihelion-update /usr/share/applications/perihelion-update.desktop
+    rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/update-pkgs-before
+    up_src=$(mktemp -d /var/tmp/perihelion-update-test.XXXXXX)
+    cp -R --preserve=mode,timestamps "${repo_dir}/." "${up_src}/"
+    rm -rf "${up_src}/.git" "${up_src}/out"
+    fake_commit=$(printf 'a%.0s' {1..40})
+    pin=$(tr -d '[:space:]' < "${repo_dir}/build/refs/perihelionbar.ref")
+    update_ok() {
+        PERIHELION_SRC="${up_src}" PERIHELION_COMMIT="${fake_commit}" PERIHELIONBAR_REF_OVERRIDE="${pin}" \
+            bash "${up_src}/build/update-system.sh"
+    }
+    check update_ok
+    rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/update-pkgs-after
+    check cmp -s /tmp/update-pkgs-before /tmp/update-pkgs-after   # build-only packages removed again
+    check cmp -s "${repo_dir}/system_files/common/usr/share/perihelion/fastfetch/config.jsonc" "${share}/fastfetch/config.jsonc"
+    check cmp -s "${share}/fastfetch/config.jsonc" "${ff}"   # untouched copy follows the new default
+    check test "$(stat -c %U "${ff}")" = tester
+    check cmp -s "${share}/fastfetch/config.jsonc" /etc/skel/.config/fastfetch/config.jsonc
+    check cmp -s "${share}/quickshell/appdrawer/Drawer.qml" "${qs}/Drawer.qml"
+    check test -f "${qs}/AppTile.qml"
+    check grep -qx '// mine' "${qs}/Theme.qml"
+    check grep -qx '# mine' /home/tester/.config/kitty/kitty.conf
+    check grep -qx '# admin' /etc/xdg/kitty/kitty.conf
+    check cmp -s "${repo_dir}/system_files/mango/usr/bin/perihelion-weather" /usr/bin/perihelion-weather
+    check test -x /usr/bin/perihelion-weather
+    check test -x /usr/bin/perihelion-update
+    check test -f /usr/share/applications/perihelion-update.desktop
+    check test -L /etc/systemd/user/timers.target.wants/perihelion-update-check.timer
+    check grep -qx "PERIHELION_COMMIT=${fake_commit}" "${share}/release"
+    check grep -qx "PERIHELION_SHELL=${pin}" "${share}/release"
+    check grep -qx 'PERIHELION_FLAVOR=mango' "${share}/release"
+    check test -s "/var/cache/perihelion/zig/zig-0.17.1.tar.xz"
+    check grep -q '"font_path": "/' "${share}/perihelionbar/config.json"
+    check grep -q '"font_path": "/' "${share}/perihelionbar/shell.json"
+    for bin in perihelion-bar perihelion-shell perihelion-settings perihelion-lockscreen; do
+        check test -x "/usr/bin/${bin}"
+    done
+    # The user command: --help, and --check against the real repository
+    # (the fake commit is never GitHub's, so an update is "available": 10).
+    check runuser -u tester -- /usr/bin/perihelion-update --help
+    update_available() {
+        local rc=0
+        runuser -u tester -- /usr/bin/perihelion-update --check >/dev/null || rc=$?
+        [[ ${rc} -eq 10 ]]
+    }
+    check update_available
+    rm -rf "${up_src}" /tmp/update-pkgs-before /tmp/update-pkgs-after
+    echo "::endgroup::"
+fi
 (( fail == 0 )) || { echo "install rehearsal for ${flavor}: checks failed" >&2; exit 1; }
 echo "install rehearsal for ${flavor}: OK"
