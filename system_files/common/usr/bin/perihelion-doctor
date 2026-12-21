@@ -105,6 +105,48 @@ report() {
         if pgrep -x "${proc}" >/dev/null; then ok "${proc}"; fi
     done
 
+    section "Audio and Bluetooth"
+    # Sound devices the kernel sees. A wireless headset's USB receiver
+    # (Logitech LIGHTSPEED for the G435) shows up here as a USB sound card
+    # whether or not the headset is connected to it.
+    if [[ -r /proc/asound/cards ]] && grep -q '^ *[0-9]' /proc/asound/cards; then
+        local c cid
+        for c in /proc/asound/card[0-9]*; do
+            [[ -d "${c}" ]] || continue
+            cid=$(cat "${c}/id" 2>/dev/null)
+            if [[ -r "${c}/usbid" ]]; then
+                ok "USB sound card ${cid} (usb $(cat "${c}/usbid"))"
+            else
+                ok "sound card ${cid}"
+            fi
+        done
+    else
+        bad "the kernel sees no sound cards"
+    fi
+    # Sound server for your session (it starts by itself at login).
+    for unit in pipewire pipewire-pulse wireplumber; do
+        if systemctl --user -q is-active "${unit}" 2>/dev/null; then ok "${unit} running"; else bad "${unit} is not running (systemctl --user status ${unit})"; fi
+    done
+    if command -v pactl >/dev/null 2>&1; then
+        printf '  info  output: %s   input: %s\n' "$(pactl get-default-sink 2>/dev/null || echo '?')" "$(pactl get-default-source 2>/dev/null || echo '?')"
+        pactl list short sinks 2>/dev/null | awk '{print "  info  output device: " $2}'
+        pactl list short sources 2>/dev/null | awk '$2 !~ /\.monitor$/ {print "  info  input device:  " $2}'
+    fi
+    # Bluetooth: is there a radio at all, and is it on?
+    if compgen -G '/sys/class/bluetooth/hci*' >/dev/null; then
+        ok "Bluetooth adapter: $(cd /sys/class/bluetooth && printf '%s ' hci*)"
+        systemctl -q is-active bluetooth.service 2>/dev/null && ok "bluetooth.service running" || bad "bluetooth.service is not running (sudo systemctl enable --now bluetooth)"
+        if command -v rfkill >/dev/null 2>&1 && rfkill list bluetooth 2>/dev/null | grep -q 'blocked: yes'; then
+            bad "Bluetooth is blocked (rfkill list bluetooth; unblock: rfkill unblock bluetooth)"
+        fi
+        [[ -e /usr/lib64/spa-0.2/bluez5/libspa-bluez5.so ]] && ok "PipeWire Bluetooth plugin present" || bad "PipeWire Bluetooth plugin missing (reinstall pipewire-libs)"
+    else
+        printf '  info  no Bluetooth adapter in this computer (or its driver/firmware did not load)\n'
+        printf '        A headset USB receiver is NOT a Bluetooth adapter. If the headset has a\n'
+        printf '        receiver mode (Logitech G435: hold mute 3 s until the LED is cyan), use that;\n'
+        printf '        otherwise plug in a USB Bluetooth adapter.\n'
+    fi
+
     section "Time"
     timedatectl 2>/dev/null | sed 's/^ *//' || bad "timedatectl failed"
     if [[ "$(timedatectl show -p NTP --value 2>/dev/null)" != yes ]]; then

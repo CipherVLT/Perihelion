@@ -109,6 +109,8 @@ jobs:
         run: scripts/test-update.sh
       - name: Check every listed package exists
         run: scripts/check-packages.sh "${{ matrix.flavor }}"
+      - name: Headsets (Bluetooth, USB) have everything they need
+        run: scripts/check-audio-stack.sh "${{ matrix.flavor }}"
 
   release:
     name: Prepare "testing" release
